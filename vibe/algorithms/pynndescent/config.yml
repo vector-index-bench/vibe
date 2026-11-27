@@ -56,7 +56,7 @@ float:
   # Inner product (ip, below) has its own entry.
   any:
   - base_args: ['@metric']
-    constructor: PyNNDescentSQ
+    constructor: PyNNDescent
     disabled: false
     ood: true
     singularity_image: pynndescent
@@ -127,7 +127,7 @@ float:
   # 0.02 they approach a brute-force scan on the high-dimensional cqadupstack sets).
   ip:
   - base_args: ['@metric']
-    constructor: PyNNDescentSQ
+    constructor: PyNNDescent
     disabled: false
     ood: true
     singularity_image: pynndescent

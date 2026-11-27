@@ -16,13 +16,23 @@ METRICS = {
 
 
 class PyNNDescent(BaseANN):
+    """NNDescent index; with ``quantization`` ("sq8" or "sq4") it searches over quantized
+    vectors and reranks the best ``candidate_width`` candidates with exact distances.
+
+    Configurations pass the arguments positionally, so their order matters: entries that do not
+    quantize can give just the first four.
+    """
+
     def __init__(
         self,
         metric,
         n_neighbors,
         pruning_degree_multiplier,
         diversify_prob,
+        quantization=None,
         diversify_alpha=1.0,
+        rerank_precision="float32",
+        quantization_dims=None,
         diversify_method="standard",
         degree_prune_aggressiveness=1.0,
         search_tree_leaf_budget=1,
@@ -31,11 +41,15 @@ class PyNNDescent(BaseANN):
         self.n_neighbors = n_neighbors
         self.pruning_degree_multiplier = pruning_degree_multiplier
         self.diversify_prob = diversify_prob
+        self.quantization = quantization
         self.diversify_alpha = diversify_alpha
+        self.rerank_precision = rerank_precision
+        self.quantization_dims = quantization_dims
         self.diversify_method = diversify_method
         self.degree_prune_aggressiveness = degree_prune_aggressiveness
         self.search_tree_leaf_budget = search_tree_leaf_budget
         self.epsilon = 0.0
+        self.candidate_width = None
 
         self._metric = METRICS[metric]
         # Normalized datasets already have unit-norm queries, so the search can skip normalizing them.
@@ -54,9 +68,15 @@ class PyNNDescent(BaseANN):
             n_jobs=1,
             verbose=False,
         )
+        # Only passed when used, as pynndescent releases before 0.8 lack them.
         if self.diversify_alpha != 1.0:
-            # Only passed when used, as pynndescent releases before 0.8 lack it.
             kwargs["diversify_alpha"] = self.diversify_alpha
+        if self.quantization is not None:
+            kwargs["quantization"] = self.quantization
+            if self.rerank_precision != "float32":
+                kwargs["rerank_precision"] = self.rerank_precision
+            if self.quantization_dims is not None:
+                kwargs["quantization_dims"] = self.quantization_dims
         return kwargs
 
     def fit(self, X):
@@ -76,12 +96,22 @@ class PyNNDescent(BaseANN):
         self.index.prepare(query_sample=X_learn, query_neighbors=X_learn_neighbors)
         self._query_sample = True
 
-    def set_query_arguments(self, epsilon):
+    def set_query_arguments(self, epsilon, candidate_width=None):
+        """``candidate_width`` applies to quantized searches only (None: the library default)."""
         self.epsilon = float(epsilon)
+        self.candidate_width = None if candidate_width is None else int(candidate_width)
 
     def query(self, v, n):
+        if self.quantization is None:
+            return self.index.query_indices(
+                v[np.newaxis, :], k=n, epsilon=self.epsilon, pre_normalized=self._pre_normalized
+            )[0]
         return self.index.query_indices(
-            v[np.newaxis, :], k=n, epsilon=self.epsilon, pre_normalized=self._pre_normalized
+            v[np.newaxis, :],
+            k=n,
+            epsilon=self.epsilon,
+            candidate_width=None if self.candidate_width is None else max(n, self.candidate_width),
+            pre_normalized=self._pre_normalized,
         )[0]
 
     def _build_str(self):
@@ -98,86 +128,20 @@ class PyNNDescent(BaseANN):
             s += ", leaf_budget=%d" % self.search_tree_leaf_budget
         if getattr(self, "_query_sample", False):
             s += ", query_sample"
+        if self.quantization is not None:
+            quantization = self.quantization
+            if self.rerank_precision != "float32":
+                quantization += "/%s" % self.rerank_precision
+            if self.quantization_dims is not None:
+                quantization += ", dims=%s" % self.quantization_dims
+            s += ", quantization=%s" % quantization
         return s
 
     def __str__(self):
-        return "PyNNDescent(%s, epsilon=%.3f)" % (self._build_str(), self.epsilon)
-
-
-class PyNNDescentSQ(PyNNDescent):
-    """Searches over quantized vectors and reranks the best candidates with exact distances.
-
-    With quantization None it searches the float data as PyNNDescent does (and candidate_width
-    is unused), so that one configuration entry can cover both.
-    """
-
-    def __init__(
-        self,
-        metric,
-        n_neighbors,
-        pruning_degree_multiplier,
-        diversify_prob,
-        quantization,
-        diversify_alpha=1.0,
-        rerank_precision="float32",
-        quantization_dims=None,
-        diversify_method="standard",
-        degree_prune_aggressiveness=1.0,
-        search_tree_leaf_budget=1,
-    ):
-        super().__init__(
-            metric,
-            n_neighbors,
-            pruning_degree_multiplier,
-            diversify_prob,
-            diversify_alpha,
-            diversify_method,
-            degree_prune_aggressiveness,
-            search_tree_leaf_budget,
-        )
-        self.quantization = quantization
-        self.rerank_precision = rerank_precision
-        self.quantization_dims = quantization_dims
-        self.candidate_width = None
-
-    def _index_kwargs(self):
-        kwargs = super()._index_kwargs()
         if self.quantization is None:
-            return kwargs
-        kwargs["quantization"] = self.quantization
-        # Only passed when used, as pynndescent releases before 0.8 lack them.
-        if self.rerank_precision != "float32":
-            kwargs["rerank_precision"] = self.rerank_precision
-        if self.quantization_dims is not None:
-            kwargs["quantization_dims"] = self.quantization_dims
-        return kwargs
-
-    def set_query_arguments(self, epsilon, candidate_width=None):
-        self.epsilon = float(epsilon)
-        self.candidate_width = None if candidate_width is None else int(candidate_width)
-
-    def query(self, v, n):
-        if self.quantization is None:
-            return super().query(v, n)
-        return self.index.query_indices(
-            v[np.newaxis, :],
-            k=n,
-            epsilon=self.epsilon,
-            candidate_width=max(n, self.candidate_width),
-            pre_normalized=self._pre_normalized,
-        )[0]
-
-    def __str__(self):
-        if self.quantization is None:
-            return super().__str__()
-        quantization = self.quantization
-        if self.rerank_precision != "float32":
-            quantization += "/%s" % self.rerank_precision
-        if self.quantization_dims is not None:
-            quantization += ", dims=%s" % self.quantization_dims
-        return "PyNNDescentSQ(%s, quantization=%s, epsilon=%.3f, candidate_width=%s)" % (
+            return "PyNNDescent(%s, epsilon=%.3f)" % (self._build_str(), self.epsilon)
+        return "PyNNDescent(%s, epsilon=%.3f, candidate_width=%s)" % (
             self._build_str(),
-            quantization,
             self.epsilon,
             self.candidate_width,
         )
