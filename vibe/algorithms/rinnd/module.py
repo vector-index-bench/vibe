@@ -33,6 +33,7 @@ class RINND(BaseANN):
         rerank_precision="float32",
         quantization_dims=None,
         vertex_order="tree",
+        search_tree_leaf_size=None,
     ):
         if quantization in LEGACY_COSINE_MODES and metric not in ("cosine", "normalized"):
             raise NotImplementedError(f"RINND {quantization} quantization does not support metric {metric}")
@@ -45,6 +46,7 @@ class RINND(BaseANN):
         self.rerank_precision = rerank_precision
         self.quantization_dims = quantization_dims
         self.vertex_order = vertex_order
+        self.search_tree_leaf_size = search_tree_leaf_size
         self.epsilon = 0.0
         self.candidate_width = None
 
@@ -72,6 +74,8 @@ class RINND(BaseANN):
             kwargs["diversify_alpha"] = self.diversify_alpha
         if self.vertex_order != "tree":
             kwargs["vertex_order"] = self.vertex_order
+        if self.search_tree_leaf_size is not None:
+            kwargs["search_tree_leaf_size"] = self.search_tree_leaf_size
         if self.quantization in LEGACY_COSINE_MODES:
             kwargs["cosine_distance_mode"] = self.quantization
         elif self.quantization is not None:
@@ -125,6 +129,8 @@ class RINND(BaseANN):
             s += ", alpha=%.2f" % self.diversify_alpha
         if self.vertex_order != "tree":
             s += ", order=%s" % self.vertex_order
+        if self.search_tree_leaf_size is not None:
+            s += ", tree_leaf=%d" % self.search_tree_leaf_size
         if getattr(self, "_query_sample", False):
             s += ", query_sample"
         if self.quantization is not None:
