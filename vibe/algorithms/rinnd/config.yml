@@ -1,0 +1,118 @@
+float:
+  # Dense float data is searched over 8-bit (sq8) or 4-bit (sq4) codes, scored with integer dot
+  # products (AVX-512 VNNI where available), and the best candidate_width candidates are reranked
+  # with a float16 copy of the data. With ood: true, datasets that come with a sample of their
+  # queries (the out-of-distribution ones) build the index with it (query_sample=...): the search
+  # graph gains edges among the sample queries' nearest neighbours, and searches start from a tree
+  # over the sample queries. Inner product (ip, below) has its own entry.
+  any:
+  - base_args: ['@metric']
+    constructor: RINND
+    disabled: false
+    ood: true
+    singularity_image: rinnd
+    module: vibe.algorithms.rinnd
+    name: rinnd
+    tags: [graph, quantization]
+    run_groups:
+      sq8:
+        args:
+          n_neighbors: [20, 30, 40, 60, 80]
+          pruning_degree_multiplier: [1.0, 1.5]
+          diversify_prob: [1.0]
+          quantization: [sq8]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+          quantization_dims: [null]
+        query_args: &sq-queries
+          epsilon: [0.0, 0.01, 0.02, 0.04]
+          candidate_width: [100, 110, 120, 130, 140, 150, 160, 175, 200, 225, 250, 300, 350, 400, 500, 600]
+      sq8-alpha:
+        # alpha-relaxed diversification keeps some longer edges (for pynndescent it pays off on yandex)
+        args:
+          n_neighbors: [30, 40]
+          pruning_degree_multiplier: [1.5, 2.0]
+          diversify_prob: [1.0]
+          quantization: [sq8]
+          diversify_alpha: [1.2]
+          rerank_precision: [float16]
+          quantization_dims: [null]
+        query_args: *sq-queries
+      sq4:
+        # half the code bytes of sq8 (each feature's range clipped to its 0.3-99.7% quantiles)
+        args:
+          n_neighbors: [30, 40, 60]
+          pruning_degree_multiplier: [1.0, 1.5]
+          diversify_prob: [1.0]
+          quantization: [sq4]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+          quantization_dims: [null]
+        query_args: *sq-queries
+      sq4-alpha:
+        # sq4 on the alpha-relaxed graph (for pynndescent it pays off on laion)
+        args:
+          n_neighbors: [30, 40]
+          pruning_degree_multiplier: [1.5, 2.0]
+          diversify_prob: [1.0]
+          quantization: [sq4]
+          diversify_alpha: [1.2]
+          rerank_precision: [float16]
+          quantization_dims: [null]
+        query_args: *sq-queries
+      float32:
+        # quantization null: a float search (candidate_width is not used)
+        args:
+          n_neighbors: [20, 30, 40, 60]
+          pruning_degree_multiplier: [1.0]
+          diversify_prob: [1.0]
+          quantization: [null]
+          diversify_alpha: [1.0]
+        query_args:
+          epsilon: [0.001, 0.005, 0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3]
+  # Inner product uses metric "mips": the index appends sqrt(M^2 - |x|^2) to each point (M the
+  # largest norm) and pads queries with a zero, so that euclidean order is inner-product order; it
+  # is otherwise the euclidean index above, including the query-sample adaptation. The augmented
+  # distances share a large constant term, so searches need much smaller epsilons.
+  ip:
+  - base_args: ['@metric']
+    constructor: RINND
+    disabled: false
+    ood: true
+    singularity_image: rinnd
+    module: vibe.algorithms.rinnd
+    name: rinnd
+    tags: [graph, quantization]
+    run_groups:
+      mips-float32:
+        args:
+          n_neighbors: [20, 30, 50]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [null]
+          diversify_alpha: [1.0]
+        query_args:
+          epsilon: [0.0, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 0.004, 0.0045, 0.005, 0.006, 0.007, 0.008, 0.01, 0.012, 0.015, 0.02]
+      mips-sq8:
+        args:
+          n_neighbors: [20, 30, 50]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [sq8]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+          quantization_dims: [null]
+        query_args: &mips-sq-queries
+          epsilon: [0.0, 0.002, 0.005, 0.0075]
+          candidate_width: [100, 120, 150, 200, 250, 300, 400, 600, 800]
+      mips-sq4:
+        # sq4 pays off at high dimension (for pynndescent: the 2048-d cqadupstack-lemur); sq8 at 128-d
+        args:
+          n_neighbors: [30, 50]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [sq4]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+          quantization_dims: [null]
+        query_args: *mips-sq-queries
