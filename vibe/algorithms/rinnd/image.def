@@ -2,4 +2,4 @@ Bootstrap: localimage
 From: base.sif
 
 %post
-  pip install --no-cache-dir rinnd==0.5.0
+  RUSTFLAGS="-C target-cpu=native" pip install --no-binary rinnd --no-cache-dir rinnd==0.5.1
