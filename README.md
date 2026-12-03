@@ -269,6 +269,7 @@ Deprecated datasets will remain available, but their benchmark results will not 
 | [CAGRA](https://github.com/rapidsai/cuvs) | 26.04.00 |
 | [DEG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.2 |
 | [DEG-QG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.2 |
+| [Epzero](https://github.com/Lazeeez/Epzero) | 1.0.1 |
 | [FALCONN++](https://github.com/NinhPham/FalconnPP) | git+5fd3f17 |
 | [FlatNav](https://github.com/BlaiseMuhirwa/flatnav) | 0.1.2 |
 | [GGNN](https://github.com/cgtuebingen/ggnn) | 0.9 |
