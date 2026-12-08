@@ -3,15 +3,31 @@ float:
   - base_args: ['@metric']
     constructor: ByteVerityGraphRaBitQ4
     disabled: false
+    gpu: false
+    ood: false
     singularity_image: byteverity
     module: vibe.algorithms.byteverity
-    name: byteverity-graph-rabitq4
+    name: byteverity-vectordb
     tags: [graph, quantization]
     run_groups:
-      base:
+      compact:
         args:
-          graph_m: [0, 32]
-          graph_ef_c: [96]
+          graph_m: [24]
+          graph_ef_c: [128]
         query_args:
-          ef_search: [16, 32, 64, 96, 128, 192, 256]
-          rerank_k: [32, 64, 128]
+          ef_search: [100, 128, 160, 200, 256, 384, 512, 768, 1024]
+          rerank_k: [0, 256]
+      balanced:
+        args:
+          graph_m: [32]
+          graph_ef_c: [200]
+        query_args:
+          ef_search: [100, 128, 160, 200, 256, 384, 512, 768, 1024]
+          rerank_k: [0, 256]
+      high-recall:
+        args:
+          graph_m: [48]
+          graph_ef_c: [200]
+        query_args:
+          ef_search: [100, 128, 160, 200, 256, 384, 512, 768, 1024]
+          rerank_k: [0, 256]

@@ -16,6 +16,8 @@ _BV_METRIC_MAP = {
     "l2": 2,
 }
 
+_BV_HIT_DTYPE = np.dtype([("id", "<i4"), ("score", "<f4")], align=True)
+
 
 class _BvBuildParams(ctypes.Structure):
     _fields_ = [
@@ -59,9 +61,9 @@ class _BvQStats(ctypes.Structure):
 
 
 class ByteVerityGraphRaBitQ4(BaseANN):
-    """VIBE adapter for ByteVerity VectorDB v0.3 Graph-RaBitQ4 (portable x86-64-v3, ZMM=0)."""
+    """VIBE adapter for ByteVerity VectorDB v0.3 (compact 4-bit quantized graph + exact-bound pruned FP32 rerank)."""
 
-    def __init__(self, metric, graph_m=0, graph_ef_c=96):
+    def __init__(self, metric, graph_m=0, graph_ef_c=128):
         m_key = str(metric).lower()
         if m_key not in _BV_METRIC_MAP:
             raise NotImplementedError(f"ByteVerityGraphRaBitQ4 does not support metric {metric}")
@@ -69,15 +71,33 @@ class ByteVerityGraphRaBitQ4(BaseANN):
         self._metric_code = _BV_METRIC_MAP[m_key]
         self._graph_m = int(graph_m)
         self._graph_ef_c = int(graph_ef_c)
-        self._ef_search = 64
-        self._rerank_k = 64
+        self._ef_search = 128
+        self._rerank_k = 128
         self._tmpdir = tempfile.TemporaryDirectory(prefix="bv_vibe_")
         self._prefix = os.path.join(self._tmpdir.name, "idx")
         self._lib_path = os.environ.get("BV_VECTORDB_LIB", "/opt/byteverity/lib/libbv_vectordb.so")
         self._lib = None
+        self._lib_search = None
+        self._lib_search_batch = None
         self._idx = None
+        # Reusable buffers for prepared single & batch queries (zero allocation inside timed search)
+        self._sp = _BvSearchParams(3, 128, 128, 1, 1, 128, 0)
+        self._sp_ptr = ctypes.byref(self._sp)
+        self._st = _BvQStats()
+        self._st_ptr = ctypes.byref(self._st)
+        self._prep_k = -1
+        self._prep_q = None
+        self._prep_q_ptr = None
+        self._hits_arr = None
+        self._hits_ptr = None
+        self._batch_nq = -1
+        self._batch_k = -1
+        self._batch_q = None
+        self._batch_q_ptr = None
+        self._batch_hits_arr = None
+        self._batch_hits_ptr = None
         self.res = None
-        self.name = f"ByteVerityGraphRaBitQ4(m={self._graph_m},ef_c={self._graph_ef_c})"
+        self.name = f"ByteVerityVectorDB(m={self._graph_m},ef_c={self._graph_ef_c})"
 
     def _ensure_lib(self):
         if self._lib is None:
@@ -115,6 +135,20 @@ class ByteVerityGraphRaBitQ4(BaseANN):
             lib.bv_vdb_search_batch.restype = ctypes.c_int
             lib.bv_vdb_close.argtypes = [ctypes.c_void_p]
             self._lib = lib
+            self._lib_search = lib.bv_vdb_search
+            self._lib_search_batch = lib.bv_vdb_search_batch
+
+    def _sync_search_params(self, k):
+        kk = int(k)
+        ef = max(self._ef_search, kk)
+        rr = 0 if self._rerank_k == 0 else min(max(self._rerank_k, kk), ef)
+        self._sp.mode = 3
+        self._sp.nprobe = ef
+        self._sp.rerank_k = rr
+        self._sp.enable_p3 = 1
+        self._sp.num_threads = 1
+        self._sp.ef_search = ef
+        self._sp.rerank_mode = 0
 
     def fit(self, X):
         self._ensure_lib()
@@ -136,55 +170,80 @@ class ByteVerityGraphRaBitQ4(BaseANN):
         if not self._idx:
             raise RuntimeError("bv_vdb_open failed")
 
-    def set_query_arguments(self, ef_search, rerank_k=64):
+    def set_query_arguments(self, ef_search, rerank_k=128):
         self._ef_search = int(ef_search)
         self._rerank_k = int(rerank_k)
+        if self._prep_k > 0:
+            self._sync_search_params(self._prep_k)
         self.name = (
-            f"ByteVerityGraphRaBitQ4(m={self._graph_m},ef_c={self._graph_ef_c},"
+            f"ByteVerityVectorDB(m={self._graph_m},ef_c={self._graph_ef_c},"
             f"ef={self._ef_search},rr={self._rerank_k})"
         )
 
-    def query(self, v, n):
-        q = np.ascontiguousarray(v, dtype=np.float32)
-        sp = _BvSearchParams(3, self._ef_search, self._rerank_k, 1, 1, self._ef_search, 0)
-        hits = (_BvHit * int(n))()
-        st = _BvQStats()
-        rc = self._lib.bv_vdb_search(
+    def prepare_query(self, v, n):
+        kk = int(n)
+        if kk != self._prep_k or self._hits_arr is None:
+            self._prep_k = kk
+            self._hits_arr = np.empty(kk, dtype=_BV_HIT_DTYPE)
+            self._hits_ptr = self._hits_arr.ctypes.data_as(ctypes.POINTER(_BvHit))
+        self._sync_search_params(kk)
+        self._prep_q = np.ascontiguousarray(v, dtype=np.float32)
+        self._prep_q_ptr = self._prep_q.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+
+    def run_prepared_query(self):
+        rc = self._lib_search(
             self._idx,
-            q.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            int(n),
-            ctypes.byref(sp),
-            hits,
-            ctypes.byref(st),
+            self._prep_q_ptr,
+            self._prep_k,
+            self._sp_ptr,
+            self._hits_ptr,
+            self._st_ptr,
         )
         if rc != 0:
             raise RuntimeError(f"bv_vdb_search failed rc={rc}")
-        return np.array([hits[i].id for i in range(int(n))], dtype=np.int32)
 
-    def batch_query(self, X, n):
+    def get_prepared_query_results(self):
+        ids = self._hits_arr["id"]
+        valid = ids[ids >= 0]
+        return valid.copy()
+
+    def query(self, v, n):
+        self.prepare_query(v, n)
+        self.run_prepared_query()
+        return self.get_prepared_query_results()
+
+    def prepare_batch_query(self, X, n):
         q_arr = np.ascontiguousarray(X, dtype=np.float32)
         nq = int(q_arr.shape[0])
         kk = int(n)
-        sp = _BvSearchParams(3, self._ef_search, self._rerank_k, 1, 1, self._ef_search, 0)
-        hits = (_BvHit * (nq * kk))()
-        st = _BvQStats()
-        rc = self._lib.bv_vdb_search_batch(
+        if nq != self._batch_nq or kk != self._batch_k or self._batch_hits_arr is None:
+            self._batch_nq = nq
+            self._batch_k = kk
+            self._batch_hits_arr = np.empty((nq, kk), dtype=_BV_HIT_DTYPE)
+            self._batch_hits_ptr = self._batch_hits_arr.ctypes.data_as(ctypes.POINTER(_BvHit))
+        self._sync_search_params(kk)
+        self._batch_q = q_arr
+        self._batch_q_ptr = self._batch_q.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+
+    def run_batch_query(self):
+        rc = self._lib_search_batch(
             self._idx,
-            q_arr.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            nq,
-            kk,
-            ctypes.byref(sp),
-            hits,
-            ctypes.byref(st),
+            self._batch_q_ptr,
+            self._batch_nq,
+            self._batch_k,
+            self._sp_ptr,
+            self._batch_hits_ptr,
+            self._st_ptr,
         )
         if rc != 0:
             raise RuntimeError(f"bv_vdb_search_batch failed rc={rc}")
-        self.res = np.array(
-            [[hits[qi * kk + j].id for j in range(kk)] for qi in range(nq)],
-            dtype=np.int32,
-        )
+
+    def batch_query(self, X, n):
+        self.prepare_batch_query(X, n)
+        self.run_batch_query()
 
     def get_batch_results(self):
+        self.res = self._batch_hits_arr["id"].copy()
         return self.res
 
     def done(self):
