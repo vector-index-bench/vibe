@@ -296,3 +296,5 @@ Deprecated datasets will remain available, but their benchmark results will not 
 | [ScaNN](https://github.com/google-research/google-research/tree/master/scann) | 1.4.2 |
 | [SymphonyQG](https://github.com/VectorDB-NTU/RaBitQ-Library) | 0.3.7 |
 | [Vamana (DiskANN)](https://github.com/microsoft/DiskANN) | 0.7.0 |
+| [YellowPhoenixOne (crown)](https://github.com/Alfredai2025/crown) | git+79b19a1 |
+
