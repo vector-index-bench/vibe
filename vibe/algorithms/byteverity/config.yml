@@ -1,0 +1,17 @@
+float:
+  any:
+  - base_args: ['@metric']
+    constructor: ByteVerityGraphRaBitQ4
+    disabled: false
+    singularity_image: byteverity
+    module: vibe.algorithms.byteverity
+    name: byteverity-graph-rabitq4
+    tags: [graph, quantization]
+    run_groups:
+      base:
+        args:
+          graph_m: [0, 32]
+          graph_ef_c: [96]
+        query_args:
+          ef_search: [16, 32, 64, 96, 128, 192, 256]
+          rerank_k: [32, 64, 128]
