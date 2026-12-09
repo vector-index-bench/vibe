@@ -101,10 +101,14 @@ class _Base(BaseANN):
             self._lib.kci_vec_add(v, i, base + i * row)
         self._out_id = (C.c_uint64 * 4096)()
         self._out_sc = (C.c_float * 4096)()
+        # the per-query Python work kept small: one int64 view of the answers, one buffer the query is copied into
+        self._out_view = np.frombuffer(self._out_id, dtype=np.int64)
+        self._qbuf = np.zeros(dim, dtype=np.float32)
+        self._qptr = self._qbuf.ctypes.data
         return v
 
     def _ids(self, got):
-        return np.frombuffer(self._out_id, dtype=np.uint64, count=got).astype(np.int64)
+        return self._out_view[:max(got, 0)].copy()
 
     def __del__(self):
         try:
@@ -164,20 +168,42 @@ class KciVecQg(_Base):
     (cosine / euclidean) the codes cover the top 3/8 of the principal directions (kci_vec_build_qg_ex), so a block is
     smaller, and r8 = 2 scores the candidates that pass the estimate with short int8 rows.
     r8 (query time): 0 = exact pass over the whole result set (ef), 1 = int8 scores only, 2 = exact pass over the best
-    2k of the set."""
+    2k of the set, 3 = as 0 with the neighbours that pass the estimate scored by their int8 rows during the walk.
+    bridge > 0, on datasets that give a query sample (fit_ood; cosine / normalized): that many passes of
+    kci_vec_bridge, which adds graph edges from the sample and its true neighbours. band / stop / slack (query time,
+    with r8 = 3): kci_vec_searcher_set_rerank_band / _set_qg_stop / _set_qg_slack; 0 = off."""
 
-    def __init__(self, metric, M, efConstruction, dpc):
+    def __init__(self, metric, M, efConstruction, dpc, bridge=0):
         self._check_metric(metric)
         self._lib = _load()
-        self.M, self.efc, self.dpc, self.hd = int(M), int(efConstruction), int(dpc), 0
-        self.ef, self.eps, self.r8 = 100, 0.0, 0
+        self.M, self.efc, self.dpc, self.hd, self.bridge = int(M), int(efConstruction), int(dpc), 0, int(bridge)
+        self.ef, self.eps, self.r8, self.band, self.stop, self.slack = 100, 0.0, 0, 0, 0, 0.0
         self._v = self._s = None
 
     def fit(self, X):
+        self._fit(X, None, None)
+
+    def fit_ood(self, X_train, X_learn, X_learn_neighbors):
+        self._fit(X_train, X_learn, X_learn_neighbors)
+
+    def _fit(self, X, X_learn, X_learn_neighbors):
         self._v = self._new_index(X, self.M, self.efc)
         secs = C.c_double(0.0)
         if self._lib.kci_vec_build(self._v, THREADS, C.byref(secs)) != 0:
             raise RuntimeError("kci_vec_build failed")
+        if self.bridge > 0 and X_learn is not None and X_learn_neighbors is not None and len(X_learn) and not self._ip and not self._l2:
+            if not hasattr(self._lib, "kci_vec_bridge"):
+                raise NotImplementedError("kci_vec: this library has no kci_vec_bridge (wheel 0.2.35 or older)")
+            L = np.ascontiguousarray(X_learn, dtype=np.float32)
+            A = np.ascontiguousarray(X_learn_neighbors, dtype=np.uint64)
+            self._lib.kci_vec_bridge.argtypes = [C.c_void_p, C.c_void_p, C.c_uint32, C.c_void_p, C.c_int, C.c_int, C.c_int,
+                                                 C.c_int, C.c_int, C.c_void_p]
+            k = A.shape[1]
+            for _ in range(self.bridge):
+                if self._lib.kci_vec_bridge(self._v, L.ctypes.data, len(L), A.ctypes.data, k, k, max(8, 3 * k // 10),
+                                            3 * self.M // 2, THREADS, None) != 0:
+                    raise RuntimeError("kci_vec_bridge failed")
+            del L, A
         self.hd = int(X.shape[1] >= 1000 and not self._ip)
         if self.hd:
             cd = (X.shape[1] * 3 // 8) // 2 * 2
@@ -191,24 +217,34 @@ class KciVecQg(_Base):
         if self._lib.kci_vec_searcher_set_qg(self._s, 1) != 0:
             raise RuntimeError("kci_vec_searcher_set_qg failed")
 
-    def set_query_arguments(self, ef, eps, r8):
+    def set_query_arguments(self, ef, eps, r8, band=0, stop=0, slack=0.0):
         self.ef, self.eps, self.r8 = int(ef), float(eps), int(r8)
+        self.band, self.stop, self.slack = int(band), int(stop), float(slack)
         self._lib.kci_vec_searcher_set_eps(self._s, self.eps)
+        if hasattr(self._lib, "kci_vec_searcher_set_qg_stop"):
+            # exact pass on the rows around rank k only; end the walk at the stop-th best; a looser estimate gate
+            self._lib.kci_vec_searcher_set_rerank_band.argtypes = [C.c_void_p, C.c_int]
+            self._lib.kci_vec_searcher_set_qg_stop.argtypes = [C.c_void_p, C.c_int]
+            self._lib.kci_vec_searcher_set_qg_slack.argtypes = [C.c_void_p, C.c_float]
+            self._lib.kci_vec_searcher_set_rerank_band(self._s, self.band)
+            self._lib.kci_vec_searcher_set_qg_stop(self._s, self.stop)
+            self._lib.kci_vec_searcher_set_qg_slack(self._s, self.slack)
         # the short rows only where their ranking is followed by a narrow exact pass; else the estimates as in 0.2.2
-        self._lib.kci_vec_searcher_set_qg_exact(self._s, 2 if (self.hd and self.r8 == 2) else 0)
+        self._lib.kci_vec_searcher_set_qg_exact(self._s, 2 if (self.hd and self.r8 == 2) else (1 if self.r8 == 3 else 0))
 
     def query(self, v, n):
-        q = np.ascontiguousarray(v, dtype=np.float32)
+        np.copyto(self._qbuf, v, casting="same_kind")
         ef = max(self.ef, n)
         if self.r8 == 1:
-            got = self._lib.kci_vec_search_r(self._s, q.ctypes.data, n, ef, self._out_id, self._out_sc)
+            got = self._lib.kci_vec_search_r(self._s, self._qptr, n, ef, self._out_id, self._out_sc)
         else:
-            rr = ef if self.r8 == 0 else min(ef, 2 * n)
-            got = self._lib.kci_vec_search_rerank(self._s, q.ctypes.data, n, ef, rr, self._out_id, self._out_sc)
+            rr = ef if self.r8 in (0, 3) else min(ef, 2 * n)
+            got = self._lib.kci_vec_search_rerank(self._s, self._qptr, n, ef, rr, self._out_id, self._out_sc)
         return self._ids(got)
 
     def __str__(self):
-        return f"KciVecQg(M={self.M},efC={self.efc},dpc={self.dpc},ef={self.ef},eps={self.eps},r8={self.r8})"
+        return (f"KciVecQg(M={self.M},efC={self.efc},dpc={self.dpc},bridge={self.bridge},ef={self.ef},eps={self.eps},r8={self.r8},"
+                f"band={self.band},stop={self.stop},slack={self.slack})")
 
 
 class KciVecQl(_Base):

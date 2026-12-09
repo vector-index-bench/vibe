@@ -1,4 +1,4 @@
-# kci_vec for VIBE (0.2.35): cosine / normalized, euclidean and inner product.
+# kci_vec for VIBE (0.2.36): cosine / normalized, euclidean and inner product.
 # Builds are single-threaded (module.py THREADS = 1; VIBE also pins the worker to one CPU). k = 100.
 # Args are positional in the order written (VIBE expands the dict in key order).
 float:
@@ -27,6 +27,7 @@ float:
   - base_args: ['@metric']
     constructor: KciVecQg
     disabled: false
+    ood: true
     singularity_image: kci_vec
     module: vibe.algorithms.kci_vec
     name: kci_vec-qg
@@ -45,6 +46,22 @@ float:
           ef: [100, 120, 150, 200, 220, 250, 400]
           eps: [0.0, 0.03, 0.05, 0.07]
           r8: [0, 1]
+      # r8 3: the neighbours that pass the estimate are scored by their int8 rows during the walk. bridge: on datasets
+      # with a query sample (fit_ood), that many passes of edges from the sample and its true neighbours; else unused.
+      # band: exact pass only around rank k; stop: end the walk at the stop-th best; slack: a looser estimate gate.
+      qgx:
+        args:
+          M: [16]
+          efConstruction: [200]
+          dpc: [2]
+          bridge: [3]
+        query_args:
+          ef: [100, 105, 115, 130, 200, 300]
+          eps: [0.0, 0.01, 0.02]
+          r8: [3]
+          band: [16]
+          stop: [0, 40, 60]
+          slack: [0.005]
   normalized:
   - base_args: ['@metric']
     constructor: KciVecIvf
@@ -70,6 +87,7 @@ float:
   - base_args: ['@metric']
     constructor: KciVecQg
     disabled: false
+    ood: true
     singularity_image: kci_vec
     module: vibe.algorithms.kci_vec
     name: kci_vec-qg
@@ -88,6 +106,22 @@ float:
           ef: [100, 120, 150, 200, 220, 250, 400]
           eps: [0.0, 0.03, 0.05, 0.07]
           r8: [0, 1]
+      # r8 3: the neighbours that pass the estimate are scored by their int8 rows during the walk. bridge: on datasets
+      # with a query sample (fit_ood), that many passes of edges from the sample and its true neighbours; else unused.
+      # band: exact pass only around rank k; stop: end the walk at the stop-th best; slack: a looser estimate gate.
+      qgx:
+        args:
+          M: [16]
+          efConstruction: [200]
+          dpc: [2]
+          bridge: [3]
+        query_args:
+          ef: [100, 105, 115, 130, 200, 300]
+          eps: [0.0, 0.01, 0.02]
+          r8: [3]
+          band: [16]
+          stop: [0, 40, 60]
+          slack: [0.005]
   euclidean:
   - base_args: ['@metric']
     constructor: KciVecIvf
