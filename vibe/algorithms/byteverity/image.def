@@ -16,10 +16,13 @@ From: base.sif
 
   echo "${EXPECTED_TAR_SHA256}  ${TMP_DIR}/${TAR}" | sha256sum -c -
   echo "${EXPECTED_KEY_SHA256}  ${TMP_DIR}/BYTEVERITY_RELEASE_PUBKEY.pem" | sha256sum -c -
-  if command -v openssl >/dev/null 2>&1; then
-    openssl pkeyutl -verify -pubin -inkey "${TMP_DIR}/BYTEVERITY_RELEASE_PUBKEY.pem" \
-      -rawin -in "${TMP_DIR}/${TAR}" -sigfile "${TMP_DIR}/${TAR}.sig"
+  if ! command -v openssl >/dev/null 2>&1; then
+    apt-get update
+    apt-get install -y --no-install-recommends openssl
+    rm -rf /var/lib/apt/lists/*
   fi
+  openssl pkeyutl -verify -pubin -inkey "${TMP_DIR}/BYTEVERITY_RELEASE_PUBKEY.pem" \
+    -rawin -in "${TMP_DIR}/${TAR}" -sigfile "${TMP_DIR}/${TAR}.sig"
 
   mkdir -p /opt/byteverity
   tar -xzf "${TMP_DIR}/${TAR}" -C /opt/byteverity --strip-components=1
