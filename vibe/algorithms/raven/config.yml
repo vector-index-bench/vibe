@@ -1,0 +1,24 @@
+float:
+  euclidean: &raven
+  - base_args: ['@metric', '@count']
+    constructor: Raven
+    disabled: false
+    ood: true
+    singularity_image: raven
+    module: vibe.algorithms.raven
+    name: raven
+    tags: [graph, quantization]
+    run_groups:
+      raven:
+        args:
+          r: [48]
+          l: [200]
+          quantization: [sq4]
+          rerank_factor: [10]
+        query_args:
+          ef: [30, 40, 50, 60, 70, 80, 90, 100, 105, 110, 115, 120, 125, 130, 135, 140, 150, 160, 170, 180, 190, 200, 225, 250, 300, 350, 400, 500, 600, 700, 800, 1000,
+              "60f", "70f", "80f", "90f", "100f", "105f", "110f", "115f", "120f", "130f", "140f",
+              "120s32", "150s32", "300s32", "120s40", "130s40", "140s40", "150s40", "200s40", "300s40", "400s40",
+              "100o", "120o", "150o", "170o", "200o", "250o"]
+  cosine: *raven
+  normalized: *raven
