@@ -106,7 +106,10 @@ class RINND(BaseANN):
         self._query_sample = True
 
     def set_query_arguments(self, epsilon, candidate_width=None):
-        """``candidate_width`` applies to quantized searches only (None: twice the number of neighbours)."""
+        """``candidate_width`` applies to quantized searches only (None: twice the number of neighbours).
+        Configurations listing explicit settings pass ``[epsilon, candidate_width]`` as one argument."""
+        if isinstance(epsilon, (list, tuple)):
+            epsilon, candidate_width = epsilon
         self.epsilon = float(epsilon)
         self.candidate_width = None if candidate_width is None else int(candidate_width)
 
