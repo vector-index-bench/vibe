@@ -140,8 +140,8 @@ class RINND(BaseANN):
 
     def __str__(self):
         if self.quantization is None:
-            return "RINND(%s, epsilon=%.3f)" % (self._build_str(), self.epsilon)
-        return "RINND(%s, epsilon=%.3f, candidate_width=%s)" % (
+            return "RINND(%s, epsilon=%g)" % (self._build_str(), self.epsilon)
+        return "RINND(%s, epsilon=%g, candidate_width=%s)" % (
             self._build_str(),
             self.epsilon,
             self.candidate_width,
