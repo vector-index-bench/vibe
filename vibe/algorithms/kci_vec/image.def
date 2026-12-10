@@ -1,0 +1,14 @@
+Bootstrap: localimage
+From: base.sif
+
+# kci_vec: embedded vector search (C library, bound with ctypes). Source: https://github.com/KimYuki3/kci-vec-src (tag v0.2.36,
+# MIT). Installed here from the wheel built from that tag, version and checksum pinned (Linux x86-64;
+# cosine, euclidean and inner product); it carries an AVX-512 and an AVX2 library and picks one by the CPU at import.
+%post
+  WHL=kci_vec-0.2.36-py3-none-manylinux_2_28_x86_64.whl
+  cd /tmp
+  python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/KimYuki3/kci-vec-dist/releases/download/v0.2.36/$WHL', '$WHL')"
+  echo "0cf19d68a83216159d308ebb8ad09946d693222f2245bfccade818a68d083ca5  $WHL" | sha256sum -c -
+  pip install --no-deps "./$WHL"
+  rm "$WHL"
+  python3 -c "import kci_vec, ctypes; p = kci_vec._find_lib(); ctypes.CDLL(p); print('kci_vec OK:', p)"
