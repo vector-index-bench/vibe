@@ -175,6 +175,7 @@ def parse_arguments() -> argparse.Namespace:
         "--dataset",
         metavar="NAME",
         help="the dataset to load training points from",
+        required=True,
     )
     parser.add_argument(
         "-k", "--count", default=100, type=positive_int, help="the number of near neighbours to search for"
