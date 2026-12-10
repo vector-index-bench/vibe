@@ -1,0 +1,31 @@
+Bootstrap: localimage
+From: base.sif
+
+%post
+  set -eu
+  REL="https://github.com/byteverity/byteverity-benchmarks/releases/download/vectordb-v0.3"
+  TAR="byteverity-vectordb-v0.3-linux-x86_64.tar.gz"
+  EXPECTED_TAR_SHA256="76a827fe33e3ce6e0326f6e2b27e3148f98b0b2aff5fe050fb2a5a9a345fe353"
+  EXPECTED_KEY_SHA256="c274ef1051cdc5d064141672b4ef4426682c85453bf68e7ee55aa07c210237a5"
+  TMP_DIR="$(mktemp -d)"
+  trap 'rm -rf "$TMP_DIR"' EXIT
+
+  curl -fsSL "${REL}/${TAR}" -o "${TMP_DIR}/${TAR}"
+  curl -fsSL "${REL}/${TAR}.sig" -o "${TMP_DIR}/${TAR}.sig"
+  curl -fsSL "${REL}/BYTEVERITY_RELEASE_PUBKEY.pem" -o "${TMP_DIR}/BYTEVERITY_RELEASE_PUBKEY.pem"
+
+  echo "${EXPECTED_TAR_SHA256}  ${TMP_DIR}/${TAR}" | sha256sum -c -
+  echo "${EXPECTED_KEY_SHA256}  ${TMP_DIR}/BYTEVERITY_RELEASE_PUBKEY.pem" | sha256sum -c -
+  if ! command -v openssl >/dev/null 2>&1; then
+    apt-get update
+    apt-get install -y --no-install-recommends openssl
+    rm -rf /var/lib/apt/lists/*
+  fi
+  openssl pkeyutl -verify -pubin -inkey "${TMP_DIR}/BYTEVERITY_RELEASE_PUBKEY.pem" \
+    -rawin -in "${TMP_DIR}/${TAR}" -sigfile "${TMP_DIR}/${TAR}.sig"
+
+  mkdir -p /opt/byteverity
+  tar -xzf "${TMP_DIR}/${TAR}" -C /opt/byteverity --strip-components=1
+
+%environment
+  export BV_VECTORDB_LIB=/opt/byteverity/lib/libbv_vectordb.so
