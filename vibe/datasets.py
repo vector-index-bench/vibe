@@ -275,7 +275,7 @@ def extract_archive(archive_file, extract_dir, remove=False):
 
     if archive_file.endswith((".tar", ".tar.gz", ".tgz")):
         with tarfile.open(archive_file, "r:*") as tar:
-            tar.extractall(path=extract_dir)
+            tar.extractall(path=extract_dir, filter="data")
     elif archive_file.endswith(".zip"):
         with zipfile.ZipFile(archive_file, "r") as zip_ref:
             zip_ref.extractall(path=extract_dir)
