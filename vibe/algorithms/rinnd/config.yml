@@ -1,0 +1,182 @@
+float:
+  # rinnd searches float vectors; rinnd-sq searches 8-bit (sq8) or 4-bit (sq4) codes, scored with
+  # integer dot products (AVX-512 VNNI where available), and reranks the best candidate_width
+  # candidates with a float16 copy of the data. With ood: true, datasets that come with a sample of
+  # their queries (the out-of-distribution ones) build the index with it (query_sample=...): the
+  # search graph gains edges among the sample queries' nearest neighbours, and searches start from a
+  # tree over the sample queries.
+  # The quantized query settings are explicit (epsilon, candidate_width) pairs rather than a
+  # product: a larger epsilon pays off only with a narrower candidate width, so the pairs follow
+  # that band (they keep > 99.8% of the full 4 x 16 grid's recall/QPS front on the tuning runs).
+  # Inner product (ip, below) has its own entries.
+  any:
+  - base_args: ['@metric']
+    constructor: RINND
+    disabled: false
+    ood: true
+    singularity_image: rinnd
+    module: vibe.algorithms.rinnd
+    name: rinnd
+    tags: [graph]
+    run_groups:
+      float32:
+        args:
+          n_neighbors: [20, 30, 40, 60]
+          pruning_degree_multiplier: [1.0]
+          diversify_prob: [1.0]
+          quantization: [null]
+          diversify_alpha: [1.0]
+        query_args:
+          epsilon: [0.001, 0.005, 0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3]
+  - base_args: ['@metric']
+    constructor: RINND
+    disabled: false
+    ood: true
+    singularity_image: rinnd
+    module: vibe.algorithms.rinnd
+    name: rinnd-sq
+    tags: [graph, quantization]
+    run_groups:
+      sq4:
+        # half the code bytes of sq8 (each feature's range clipped to its 0.3-99.7% quantiles)
+        args:
+          n_neighbors: [30, 40, 60]
+          pruning_degree_multiplier: [1.0]
+          diversify_prob: [1.0]
+          quantization: [sq4]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+        query_args: &sq-queries
+        - - {epsilon: 0.0, candidate_width: 100}
+          - {epsilon: 0.0, candidate_width: 110}
+          - {epsilon: 0.0, candidate_width: 120}
+          - {epsilon: 0.0, candidate_width: 130}
+          - {epsilon: 0.0, candidate_width: 140}
+          - {epsilon: 0.0, candidate_width: 150}
+          - {epsilon: 0.0, candidate_width: 160}
+          - {epsilon: 0.0, candidate_width: 175}
+          - {epsilon: 0.0, candidate_width: 200}
+          - {epsilon: 0.0, candidate_width: 225}
+          - {epsilon: 0.01, candidate_width: 100}
+          - {epsilon: 0.01, candidate_width: 110}
+          - {epsilon: 0.01, candidate_width: 120}
+          - {epsilon: 0.01, candidate_width: 130}
+          - {epsilon: 0.01, candidate_width: 140}
+          - {epsilon: 0.01, candidate_width: 150}
+          - {epsilon: 0.01, candidate_width: 160}
+          - {epsilon: 0.01, candidate_width: 175}
+          - {epsilon: 0.02, candidate_width: 120}
+          - {epsilon: 0.02, candidate_width: 130}
+          - {epsilon: 0.02, candidate_width: 140}
+          - {epsilon: 0.02, candidate_width: 150}
+          - {epsilon: 0.02, candidate_width: 160}
+          - {epsilon: 0.02, candidate_width: 175}
+          - {epsilon: 0.02, candidate_width: 200}
+          - {epsilon: 0.02, candidate_width: 225}
+          - {epsilon: 0.04, candidate_width: 110}
+          - {epsilon: 0.04, candidate_width: 120}
+          - {epsilon: 0.04, candidate_width: 130}
+          - {epsilon: 0.04, candidate_width: 140}
+          - {epsilon: 0.04, candidate_width: 150}
+          - {epsilon: 0.04, candidate_width: 175}
+          - {epsilon: 0.04, candidate_width: 200}
+          - {epsilon: 0.04, candidate_width: 250}
+      sq8:
+        args:
+          n_neighbors: [30, 60, 80]
+          pruning_degree_multiplier: [1.0]
+          diversify_prob: [1.0]
+          quantization: [sq8]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+        query_args: *sq-queries
+      sq8-alpha:
+        # alpha-relaxed diversification keeps some longer edges (+12% QPS at recall 0.95 on yandex)
+        args:
+          n_neighbors: [30]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [sq8]
+          diversify_alpha: [1.2]
+          rerank_precision: [float16]
+        query_args: *sq-queries
+  # Inner product uses metric "mips": the index appends sqrt(M^2 - |x|^2) to each point (M the
+  # largest norm) and pads queries with a zero, so that euclidean order is inner-product order; it
+  # is otherwise the euclidean index above, including the query-sample preparation. The augmented
+  # distances share a large constant term, so searches need much smaller epsilons.
+  ip:
+  - base_args: ['@metric']
+    constructor: RINND
+    disabled: false
+    ood: true
+    singularity_image: rinnd
+    module: vibe.algorithms.rinnd
+    name: rinnd
+    tags: [graph]
+    run_groups:
+      mips-float32:
+        args:
+          n_neighbors: [20, 30, 50]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [null]
+          diversify_alpha: [1.0]
+        query_args:
+          epsilon: [0.0, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 0.004, 0.0045, 0.005, 0.006, 0.007, 0.008, 0.01, 0.012, 0.015, 0.02]
+  - base_args: ['@metric']
+    constructor: RINND
+    disabled: false
+    ood: true
+    singularity_image: rinnd
+    module: vibe.algorithms.rinnd
+    name: rinnd-sq
+    tags: [graph, quantization]
+    run_groups:
+      mips-sq8:
+        # sq8 is the faster code at low dimension (128-d yi and llama)
+        args:
+          n_neighbors: [20, 30, 50]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [sq8]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+        query_args: &mips-sq-queries
+        - - {epsilon: 0.0, candidate_width: 120}
+          - {epsilon: 0.0, candidate_width: 150}
+          - {epsilon: 0.002, candidate_width: 100}
+          - {epsilon: 0.002, candidate_width: 120}
+          - {epsilon: 0.002, candidate_width: 150}
+          - {epsilon: 0.002, candidate_width: 200}
+          - {epsilon: 0.002, candidate_width: 300}
+          - {epsilon: 0.002, candidate_width: 400}
+          - {epsilon: 0.002, candidate_width: 600}
+          - {epsilon: 0.002, candidate_width: 800}
+          - {epsilon: 0.002, candidate_width: 1200}
+          - {epsilon: 0.005, candidate_width: 120}
+          - {epsilon: 0.005, candidate_width: 150}
+          - {epsilon: 0.005, candidate_width: 200}
+          - {epsilon: 0.005, candidate_width: 300}
+          - {epsilon: 0.005, candidate_width: 400}
+          - {epsilon: 0.005, candidate_width: 600}
+          - {epsilon: 0.005, candidate_width: 800}
+          - {epsilon: 0.005, candidate_width: 1200}
+          - {epsilon: 0.0075, candidate_width: 120}
+          - {epsilon: 0.0075, candidate_width: 150}
+          - {epsilon: 0.01, candidate_width: 150}
+          - {epsilon: 0.01, candidate_width: 200}
+          - {epsilon: 0.01, candidate_width: 300}
+          - {epsilon: 0.01, candidate_width: 400}
+          - {epsilon: 0.01, candidate_width: 600}
+          - {epsilon: 0.01, candidate_width: 800}
+          - {epsilon: 0.01, candidate_width: 1200}
+      mips-sq4:
+        # sq4 is the faster code at high dimension (2048-d and 5120-d cqadupstack)
+        args:
+          n_neighbors: [20, 30, 50]
+          pruning_degree_multiplier: [1.5]
+          diversify_prob: [1.0]
+          quantization: [sq4]
+          diversify_alpha: [1.0]
+          rerank_precision: [float16]
+        query_args: *mips-sq-queries
