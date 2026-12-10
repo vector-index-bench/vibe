@@ -3,9 +3,6 @@ import rinnd
 
 from ..base.module import BaseANN
 
-# Cosine distance modes of RINND's older symmetric 8-bit quantizations (cosine and normalized data).
-LEGACY_COSINE_MODES = ("sq8u", "sq8p", "int8")
-
 
 class RINND(BaseANN):
     """RINND index; with ``quantization`` it searches over quantized vectors and reranks the best
@@ -35,8 +32,6 @@ class RINND(BaseANN):
         vertex_order="tree",
         search_tree_leaf_size=None,
     ):
-        if quantization in LEGACY_COSINE_MODES and metric not in ("cosine", "normalized"):
-            raise NotImplementedError(f"RINND {quantization} quantization does not support metric {metric}")
         self.metric = metric
         self.n_neighbors = n_neighbors
         self.pruning_degree_multiplier = pruning_degree_multiplier
@@ -76,8 +71,6 @@ class RINND(BaseANN):
             kwargs["vertex_order"] = self.vertex_order
         if self.search_tree_leaf_size is not None:
             kwargs["search_tree_leaf_size"] = self.search_tree_leaf_size
-        if self.quantization in LEGACY_COSINE_MODES:
-            kwargs["cosine_distance_mode"] = self.quantization
         elif self.quantization is not None:
             kwargs["quantization"] = self.quantization
             if self.quantization_dims is not None:
@@ -94,7 +87,7 @@ class RINND(BaseANN):
     def fit_ood(self, X_train, X_learn, X_learn_neighbors):
         """Adapt the index to the learn queries (VIBE calls this for ``ood: true`` definitions on
         datasets with a sample of the queries and their nearest neighbours)."""
-        if self.metric not in ("euclidean", "cosine", "normalized", "ip") or self.quantization in LEGACY_COSINE_MODES:
+        if self.metric not in ("euclidean", "cosine", "normalized", "ip"):
             return self.fit(X_train)
         self.index = rinnd.RINND(
             np.ascontiguousarray(X_train, dtype=np.float32),
