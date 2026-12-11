@@ -1,0 +1,29 @@
+Bootstrap: localimage
+From: base.sif
+
+%labels
+    author yellow-phoenix
+    version v2.0-submission
+    note "crown family wrapper (glove general engine + yahoo legacy). SUBMISSION-GRADE: glove_engine + pq_vamana + crown are built inside the container from ONE pinned public source repo (yellow_phoenix @ pinned ref) — no local-binary copies (the phase-1 rehearsal %files copies only worked on the build host)."
+
+%files
+    build_engine.sh /opt/crown/build_engine.sh
+
+%environment
+    export GLOVE_ENGINE_BIN=/opt/crown/glove_engine
+    export CROWN_BIN=/opt/crown/crown
+    export PQ_VAMANA_BIN=/opt/crown/pq_vamana
+    export PATH=/opt/crown:$PATH
+
+%post
+    # SUBMISSION-GRADE BUILD (v2.0, 2026-12-07): VIBE builds images from the
+    # repo on their infra, so the engine must build from pinned source here.
+    # Toolchain: Rust via rustup (minimal profile) + build essentials.
+    # Sources + pins: see build_engine.sh (git mode = one pinned public repo).
+    apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git build-essential python3-numpy
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+        sh -s -- -y --profile minimal --default-toolchain stable
+    . "$HOME/.cargo/env"
+    chmod +x /opt/crown/build_engine.sh
+    bash /opt/crown/build_engine.sh

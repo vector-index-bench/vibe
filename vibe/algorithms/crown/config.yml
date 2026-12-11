@@ -1,0 +1,22 @@
+# Crown family VIBE config (WRAPPER PHASE 1, 2026-12-02).
+# One algorithm entry, per-dataset profiles inside module.py (resolved from
+# (metric, d) at fit time). The ef grid spans both profile operating points:
+# yahoo champion ~128-256, glove champion 5120 (the R@100=0.95282 point;
+# the 0.95 floor pins glove to ef >= ~5000, so the ladder brackets it).
+# RERANK=1 is forced by the module (load-bearing for the official recall
+# basis). Glove arms (coloc+heap4, the banked +47% config) are enabled by
+# the module when the coloc artifact exists in the data dir.
+float:
+  any:
+  - base_args: ['@metric']
+    constructor: Crown
+    disabled: false
+    singularity_image: crown
+    module: vibe.algorithms.crown
+    name: crown
+    tags: [graph, quantization]
+    run_groups:
+      base:
+        args: {}
+        query_args:
+          ef: [128, 256, 4608, 5120, 5632]
