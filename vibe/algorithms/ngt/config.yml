@@ -2,7 +2,7 @@ binary:
   hamming:
   - base_args: ['@metric']
     constructor: ONNG
-    disabled: false
+    disabled: true
     singularity_image: ngt
     module: vibe.algorithms.ngt
     name: ngt-onng
@@ -38,7 +38,7 @@ uint8:
   euclidean:
   - base_args: ['@metric']
     constructor: ONNG
-    disabled: false
+    disabled: true
     singularity_image: ngt
     module: vibe.algorithms.ngt
     name: ngt-onng
@@ -74,7 +74,7 @@ float:
   any:
   - base_args: ['@metric']
     constructor: QG
-    disabled: false
+    disabled: true
     singularity_image: ngt
     module: vibe.algorithms.ngt
     name: ngt-qg
