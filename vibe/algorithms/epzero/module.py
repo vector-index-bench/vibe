@@ -1,7 +1,7 @@
 """VIBE adapter for Epzero (https://pypi.org/project/epzero/).
 
 Copied into vibe/algorithms/epzero/ in the VIBE repository. Each index is configured by epzero.build:
-8-bit codes, a walk on principal directions where the vectors' variance allows, the build passes and
+full precision below 1,000 rows, otherwise automatic codes, traversal directions, build passes and
 the re-rank. VIBE then sweeps the beam width. On out-of-distribution datasets, fit_ood hands Epzero
 VIBE's sample queries, which it calibrates its search on instead of rows of the data.
 """
