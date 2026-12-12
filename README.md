@@ -288,7 +288,7 @@ Deprecated datasets will remain available, but their benchmark results will not 
 | [NGT-QG](https://github.com/yahoojapan/NGT/) | 2.7.4 |
 | [NSG](https://github.com/facebookresearch/faiss) | 1.16.0 |
 | [PAG](https://github.com/KejingLu-810/PAG) | git+ee34ed7 |
-| [PDX](https://github.com/cwida/PDX) | git+ffe79a5 |
+| [PDX](https://github.com/cwida/PDX) | git+d7497e9 |
 | [PiPNN (Faiss)](https://github.com/facebookresearch/faiss) | 1.16.0 |
 | [PUFFINN](https://github.com/puffinn/puffinn) | git+fd86b0d |
 | [PyNNDescent](https://github.com/lmcinnes/pynndescent) | 0.8.0 |
