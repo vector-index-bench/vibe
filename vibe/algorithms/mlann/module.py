@@ -40,4 +40,4 @@ class MLANN(BaseANN):
         return ids[ids >= 0]
 
     def __str__(self):
-        return f"MLANN(target_recall={self.index.autotune_result.target_recall:g})"
+        return f"MLANN(index_type={self.index_type}, target_recall={self.index.autotune_result.target_recall:g})"
