@@ -267,6 +267,7 @@ Deprecated datasets will remain available, but their benchmark results will not 
 |--------|---------|
 | [ANNOY](https://github.com/spotify/annoy) | 1.17.3 |
 | [CAGRA](https://github.com/rapidsai/cuvs) | 26.04.00 |
+| [Epzero](https://github.com/Lazeeez/Epzero) | 1.3.0 |
 | [DEG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.3 |
 | [DEG-QG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.3 |
 | [FALCONN++](https://github.com/NinhPham/FalconnPP) | git+5fd3f17 |
