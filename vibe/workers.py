@@ -4,6 +4,7 @@ import logging
 import multiprocessing
 import os
 import queue as pyqueue
+import re
 import shutil
 import signal
 import subprocess
@@ -328,7 +329,8 @@ def run_singularity(
     def set_affinity_before_exec():
         os.sched_setaffinity(0, {cpu})
 
-    temp_dir = tempfile.TemporaryDirectory(prefix="vibe-", dir=os.getcwd())
+    algorithm = re.sub(r"\W+", "-", definition.algorithm).strip("-")
+    temp_dir = tempfile.TemporaryDirectory(prefix=f"tmp-{algorithm}-", dir=os.getcwd())
     try:
         cmd += ["--temp-dir", temp_dir.name]
         cmd.append(json.dumps(definition.arguments))
