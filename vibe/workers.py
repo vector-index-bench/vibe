@@ -7,6 +7,7 @@ import queue as pyqueue
 import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ except Exception:
 
 
 logger = logging.getLogger("vibe")
+_TERMINATION_GRACE_SECONDS = 5
 
 
 def _expand_ranges(spec: str) -> Set[int]:
@@ -185,6 +187,41 @@ def kill_process(p):
             pass
 
 
+def _wait_for_benchmark(p, timeout, terminate_evt, logger) -> None:
+    deadline = time.monotonic() + timeout if timeout and timeout > 0 else None
+
+    while not terminate_evt.is_set():
+        wait = 0.5
+        if deadline is not None:
+            wait = min(wait, deadline - time.monotonic())
+            if wait <= 0:
+                logger.warning(f"Process {p.pid} exceeded timeout of {timeout}s")
+                break
+
+        try:
+            rc = p.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            continue
+        logger.info(f"Process completed with return code: {rc}")
+        return
+
+    logger.info(f"Sending SIGTERM to PGID {p.pid}")
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+    try:
+        p.wait(timeout=_TERMINATION_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Process {p.pid} unresponsive to SIGTERM, sending SIGKILL")
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait()
+
+
 def run_singularity(
     definition: Definition,
     dataset: str,
@@ -269,8 +306,6 @@ def run_singularity(
         cmd += ["--gpu"]
     if definition.ood:
         cmd += ["--ood"]
-    cmd.append(json.dumps(definition.arguments))
-    cmd += [json.dumps(qag) for qag in definition.query_argument_groups]
 
     env = dict(
         os.environ,
@@ -293,7 +328,12 @@ def run_singularity(
     def set_affinity_before_exec():
         os.sched_setaffinity(0, {cpu})
 
+    temp_dir = tempfile.TemporaryDirectory(prefix="vibe-", dir=os.getcwd())
     try:
+        cmd += ["--temp-dir", temp_dir.name]
+        cmd.append(json.dumps(definition.arguments))
+        cmd += [json.dumps(qag) for qag in definition.query_argument_groups]
+
         with subprocess.Popen(
             cmd,
             env=env,
@@ -305,8 +345,6 @@ def run_singularity(
             close_fds=True,
             preexec_fn=set_affinity_before_exec,
         ) as p:
-            pgid = p.pid
-
             logger.info(f"Started process PID={p.pid}")
 
             reader_done = threading.Event()
@@ -323,75 +361,9 @@ def run_singularity(
             reader = threading.Thread(target=stream_lines, daemon=False)
             reader.start()
 
-            if terminate_evt.is_set():
-                try:
-                    os.killpg(pgid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-
-            def stopper():
-                while True:
-                    if p.poll() is not None:
-                        return
-
-                    if terminate_evt.is_set():
-                        if p.poll() is None:
-                            logger.info(f"Sending SIGTERM to PGID {pgid}")
-                            try:
-                                os.killpg(pgid, signal.SIGTERM)
-                            except ProcessLookupError:
-                                pass
-                            except Exception as e:
-                                logger.warning(f"Failed to kill PGID {pgid}: {e}")
-                        return
-
-                    time.sleep(1.0)
-
-            stopper_thread = threading.Thread(target=stopper, daemon=True)
-            stopper_thread.start()
-
-            timeout = timeout if timeout > 0 else None
-            killed_by_timeout = False
-
             try:
-                rc = p.wait(timeout=timeout)
-                logger.info(f"Process completed with return code: {rc}")
-
-            except subprocess.TimeoutExpired:
-                killed_by_timeout = True
-
-                logger.warning(f"Process {p.pid} exceeded timeout of {timeout}s")
-                try:
-                    os.killpg(pgid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    logger.warning(f"Process {p.pid} unresponsive to SIGTERM, sending SIGKILL")
-                    try:
-                        os.killpg(pgid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    try:
-                        p.wait(timeout=1)
-                    except subprocess.TimeoutExpired:
-                        logger.error(f"Process {p.pid} could not be killed")
-
+                _wait_for_benchmark(p, timeout, terminate_evt, logger)
             finally:
-                stopper_thread.join(timeout=0.5)
-
-                if terminate_evt.is_set() and not killed_by_timeout:
-                    try:
-                        p.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(pgid, signal.SIGKILL)
-                            p.wait(timeout=1)
-                        except (ProcessLookupError, subprocess.TimeoutExpired):
-                            pass
-
                 try:
                     if p.stdout:
                         p.stdout.close()
@@ -411,10 +383,15 @@ def run_singularity(
                         logger.warning("Output streaming thread did not terminate cleanly")
     except FileNotFoundError as e:
         logger.error(f"Failed to launch command: {e}")
-        return
+    finally:
+        try:
+            temp_dir.cleanup()
+        except OSError as e:
+            logger.warning(f"Failed to remove temporary directory {temp_dir.name} for {definition.algorithm}: {e}")
 
 
 def run_worker(cpu, args, queue, terminate_evt) -> None:
+    previous_sigint = signal.signal(signal.SIGINT, signal.SIG_IGN)
     logger = logging.getLogger("vibe")
 
     try:
@@ -442,7 +419,7 @@ def run_worker(cpu, args, queue, terminate_evt) -> None:
             except Exception as e:
                 logger.warning(f"Worker failed on CPU {cpu}: {e}")
     finally:
-        pass
+        signal.signal(signal.SIGINT, previous_sigint)
 
 
 def backgroundize_orchestrator() -> None:
@@ -553,9 +530,9 @@ def create_workers_and_execute(definitions: List[Definition], args: argparse.Nam
             except Exception:
                 pass
 
-        deadline = time.time() + 5
+        deadline = time.monotonic() + _TERMINATION_GRACE_SECONDS + 5
         for p in procs:
-            timeout = max(0.1, deadline - time.time())
+            timeout = max(0.1, deadline - time.monotonic())
             p.join(timeout=timeout)
 
         for p in procs:

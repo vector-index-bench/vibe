@@ -1,7 +1,7 @@
+import os
+
 import numpy as np
 import svs
-import os
-import tempfile
 
 from ..base.module import BaseANN
 
@@ -66,7 +66,6 @@ class SVSVamanaLVQ(BaseANN):
 
     def fit(self, X):
         if X.dtype == np.float32:
-            suffix = ".fvecs"
             dtype = svs.DataType.float32
         else:
             raise NotImplementedError(f"SVSVamanaLVQ: dtype {X.dtype} is invalid")
@@ -74,8 +73,7 @@ class SVSVamanaLVQ(BaseANN):
         if self.metric == "cosine":
             X /= np.linalg.norm(X, axis=1)[:, np.newaxis]
 
-        temp_file = tempfile.NamedTemporaryFile(dir=os.getcwd(), delete=True, suffix=suffix)
-        temp_filename = os.path.basename(temp_file.name)
+        temp_filename = os.path.join(self.get_temp_dir(), "train.fvecs")
         svs.write_vecs(X, temp_filename)
 
         data_loader = svs.VectorDataLoader(temp_filename, dtype, dims=X.shape[1])
@@ -100,7 +98,7 @@ class SVSVamanaLVQ(BaseANN):
             num_threads=1,
         )
 
-        temp_file.close()
+        os.remove(temp_filename)
 
     def set_query_arguments(self, search_window_size):
         self.search_window_size = search_window_size
@@ -134,7 +132,6 @@ class SVSVamanaLeanVec(BaseANN):
 
     def fit(self, X):
         if X.dtype == np.float32:
-            suffix = ".fvecs"
             dtype = svs.DataType.float32
         else:
             raise ValueError(f"invalid dtype: {X.dtype}")
@@ -142,8 +139,7 @@ class SVSVamanaLeanVec(BaseANN):
         if self.metric == "cosine":
             X /= np.linalg.norm(X, axis=1)[:, np.newaxis]
 
-        temp_file = tempfile.NamedTemporaryFile(dir=os.getcwd(), delete=True, suffix=suffix)
-        temp_filename = os.path.basename(temp_file.name)
+        temp_filename = os.path.join(self.get_temp_dir(), "train.fvecs")
         svs.write_vecs(X, temp_filename)
 
         data_loader = svs.VectorDataLoader(temp_filename, dtype, dims=X.shape[1])
@@ -169,7 +165,7 @@ class SVSVamanaLeanVec(BaseANN):
             num_threads=1,
         )
 
-        temp_file.close()
+        os.remove(temp_filename)
 
     def set_query_arguments(self, search_window_size):
         self.search_window_size = search_window_size

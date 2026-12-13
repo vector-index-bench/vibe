@@ -1,6 +1,6 @@
 import os
 import struct
-import tempfile
+
 import numpy as np
 import wrapper as pann
 
@@ -28,9 +28,9 @@ class ParlayANN(BaseANN):
         if self.metric == "cosine":
             X /= np.linalg.norm(X, axis=1)[:, np.newaxis]
 
-        self.index_dir = tempfile.mkdtemp(dir=os.getcwd())
-        data_path = os.path.join(self.index_dir, "base.bin")
-        save_path = os.path.join(self.index_dir, "index")
+        index_dir = self.get_temp_dir()
+        data_path = os.path.join(index_dir, "base.bin")
+        save_path = os.path.join(index_dir, "index")
         write_bin(data_path, X)
 
         dtype = {"float32": "float", "uint8": "uint8"}[str(X.dtype)]
@@ -65,12 +65,3 @@ class ParlayANN(BaseANN):
 
     def __str__(self):
         return "ParlayANN(R=%d, L=%d, alpha=%g, Q=%d)" % (self.R, self.L, self.alpha, self.Q)
-
-    def __del__(self):
-        import shutil
-
-        if self.index_dir and os.path.exists(self.index_dir):
-            try:
-                shutil.rmtree(self.index_dir)
-            except:
-                pass

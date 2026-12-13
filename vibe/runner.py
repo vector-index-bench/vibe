@@ -2,7 +2,7 @@ import argparse
 import json
 import os
 import time
-from typing import Tuple, List
+from typing import Tuple, List, Optional
 
 from vibe.algorithms.base.module import BaseANN
 
@@ -244,7 +244,7 @@ def build_index(algo: BaseANN, constructor_name, X_train, X_learn, X_learn_neigh
     return build_time, index_size
 
 
-def run(definition: Definition, dataset_name: str, count: int, run_count: int) -> None:
+def run(definition: Definition, dataset_name: str, count: int, run_count: int, temp_dir: Optional[str] = None) -> None:
     """Run the algorithm benchmarking.
 
     Args:
@@ -252,10 +252,12 @@ def run(definition: Definition, dataset_name: str, count: int, run_count: int) -
         dataset_name (str): The name of the dataset.
         count (int): The number of results to return.
         run_count (int): The number of runs.
+        temp_dir (str, optional): The temporary directory provided by the worker.
     """
     from .results import store_results
 
     algo = instantiate_algorithm(definition)
+    algo.temp_dir = temp_dir
     assert not definition.query_argument_groups or hasattr(algo, "set_query_arguments"), f"""\
 error: query argument groups have been specified for {definition.module}.{definition.constructor}({definition.arguments}), but the \
 algorithm instantiated from it does not implement the set_query_arguments \
@@ -295,7 +297,7 @@ function"""
 
             store_results(dataset_name, count, definition, query_arguments, descriptor, results, definition.gpu)
     finally:
-        pass
+        algo.cleanup()
 
 
 def run_from_cmdline():
@@ -338,6 +340,7 @@ def run_from_cmdline():
         help="If included, the algorithm will be run in OOD mode.",
         action="store_true",
     )
+    parser.add_argument("--temp-dir", help="Temporary directory managed by the benchmark worker.")
     parser.add_argument("build", help='JSON of arguments to pass to the constructor. E.g. ["cosine", 100]')
     parser.add_argument("queries", help="JSON of arguments to pass to the queries. E.g. [100]", nargs="*", default=[])
     args = parser.parse_args()
@@ -358,4 +361,4 @@ def run_from_cmdline():
         gpu=args.gpu,
         tags=[],
     )
-    run(definition, args.dataset, args.count, args.runs)
+    run(definition, args.dataset, args.count, args.runs, temp_dir=args.temp_dir)

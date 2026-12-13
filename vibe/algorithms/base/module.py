@@ -1,8 +1,31 @@
+import logging
+import os
+import tempfile
 from multiprocessing.pool import ThreadPool
 
 
 class BaseANN(object):
     """Base class for Approximate Nearest Neighbors (ANN) algorithms used in benchmarking."""
+
+    temp_dir = None
+    _local_temp_dir = None
+
+    def get_temp_dir(self):
+        if self.temp_dir is not None:
+            return self.temp_dir
+        if self._local_temp_dir is None:
+            self._local_temp_dir = tempfile.TemporaryDirectory(dir=os.getcwd())
+        return self._local_temp_dir.name
+
+    def cleanup(self):
+        if self._local_temp_dir is None:
+            return
+
+        try:
+            self._local_temp_dir.cleanup()
+        except OSError as e:
+            logging.getLogger("vibe").warning(f"Failed to remove temporary directory {self._local_temp_dir.name}: {e}")
+        self._local_temp_dir = None
 
     def get_memory_usage(self):
         """Returns the current memory usage of this ANN algorithm instance in kilobytes.

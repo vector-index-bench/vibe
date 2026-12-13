@@ -1,5 +1,4 @@
 import os
-from tempfile import NamedTemporaryFile
 
 import glass
 import numpy as np
@@ -24,16 +23,14 @@ class Glass(BaseANN):
 
         index = glass.Index(index_type="HNSW", metric=self.metric_type, R=self.R, L=self.L, quant=self.quant)
         graph = index.build(X)
-        graph_file = NamedTemporaryFile(prefix="vibe-glass-", suffix=".graph")
-        graph.save(graph_file.name)
+        self.graph_path = os.path.join(self.get_temp_dir(), "index.graph")
+        graph.save(self.graph_path)
         edge_bytes = len(X) * self.R * np.dtype(np.int32).itemsize
-        if os.path.getsize(graph_file.name) <= edge_bytes:
-            graph_file.close()
+        if os.path.getsize(self.graph_path) <= edge_bytes:
             raise OSError("PyGlass did not save the complete graph")
 
         self.data = X
         self.graph = graph
-        self.graph_file = graph_file
         self.searcher = None
 
     def set_query_arguments(self, search_quant, refine_quant, ef):
@@ -43,7 +40,7 @@ class Glass(BaseANN):
             graph = self.graph
             self.graph = None  # PyGlass takes ownership of the graph when it creates a searcher.
             if graph is None:
-                graph = glass.Graph(self.graph_file.name)
+                graph = glass.Graph(self.graph_path)
 
             searcher = glass.Searcher(
                 graph=graph,

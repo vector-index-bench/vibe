@@ -1,7 +1,6 @@
 import os
 import shutil
 import subprocess
-import tempfile
 import time
 
 import numpy as np
@@ -47,12 +46,11 @@ class QG(BaseANN):
         self.hop = hop
         self.refine_k = int(refine_k)
         self.reconst = reconst
-        self.dir = tempfile.mkdtemp(dir=os.getcwd())
 
     def fit(self, X):
         dim = X.shape[1]
 
-        index_dir = self.dir
+        index_dir = self.get_temp_dir()
         anngIndex = os.path.join(index_dir, "ANNG-" + str(self.edge_size))
         tempIndex = os.path.join(index_dir, "TEMP-" + str(self.edge_size))
         forestIndex = os.path.join(index_dir, "FOREST-" + str(self.edge_size))
@@ -226,13 +224,6 @@ class QG(BaseANN):
     def query(self, v, n):
         return self.index.search(v, n)
 
-    def __del__(self):
-        if self.dir and os.path.exists(self.dir):
-            try:
-                shutil.rmtree(self.dir)
-            except:
-                pass
-
 
 class ONNG(BaseANN):
     def __init__(self, metric, edge, outdegree, indegree, search_edge, epsilon, refine):
@@ -246,12 +237,11 @@ class ONNG(BaseANN):
         self.tree_disabled = False
         self.build_time_limit = 3
         self.epsilon = epsilon
-        self.dir = tempfile.mkdtemp(dir=os.getcwd())
 
     def fit(self, X):
         dim = X.shape[1]
 
-        index_dir = self.dir
+        index_dir = self.get_temp_dir()
         index = os.path.join(index_dir, "ONNG-{}-{}-{}".format(self.edge_size, self.outdegree, self.indegree))
         anngIndex = os.path.join(index_dir, "ANNG-" + str(self.edge_size))
 
@@ -319,12 +309,3 @@ class ONNG(BaseANN):
 
     def query(self, v, n):
         return self.index.search(v, n, with_distance=False)
-
-    def __del__(self):
-        import shutil
-
-        if self.dir and os.path.exists(self.dir):
-            try:
-                shutil.rmtree(self.dir)
-            except:
-                pass
