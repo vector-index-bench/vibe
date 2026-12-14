@@ -1,7 +1,15 @@
 import logging
 import os
+import re
 import tempfile
 from multiprocessing.pool import ThreadPool
+
+
+def create_temp_dir(algorithm):
+    root = os.path.abspath("tmp")
+    os.makedirs(root, exist_ok=True)
+    name = re.sub(r"\W+", "-", algorithm).strip("-")
+    return tempfile.TemporaryDirectory(prefix=f"tmp-{name}-", dir=root)
 
 
 class BaseANN(object):
@@ -14,7 +22,7 @@ class BaseANN(object):
         if self.temp_dir is not None:
             return self.temp_dir
         if self._local_temp_dir is None:
-            self._local_temp_dir = tempfile.TemporaryDirectory(dir=os.getcwd())
+            self._local_temp_dir = create_temp_dir(type(self).__name__.lower())
         return self._local_temp_dir.name
 
     def cleanup(self):

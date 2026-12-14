@@ -4,17 +4,16 @@ import logging
 import multiprocessing
 import os
 import queue as pyqueue
-import re
 import shutil
 import signal
 import subprocess
-import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import List, Iterable, Tuple, Optional, Set, Dict
 from collections import defaultdict, deque
 
+from .algorithms.base.module import create_temp_dir
 from .definitions import Definition
 
 try:
@@ -329,8 +328,7 @@ def run_singularity(
     def set_affinity_before_exec():
         os.sched_setaffinity(0, {cpu})
 
-    algorithm = re.sub(r"\W+", "-", definition.algorithm).strip("-")
-    temp_dir = tempfile.TemporaryDirectory(prefix=f"tmp-{algorithm}-", dir=os.getcwd())
+    temp_dir = create_temp_dir(definition.algorithm)
     try:
         cmd += ["--temp-dir", temp_dir.name]
         cmd.append(json.dumps(definition.arguments))
