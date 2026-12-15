@@ -273,10 +273,12 @@ Deprecated datasets will remain available, but their benchmark results will not 
 | [FlatNav](https://github.com/BlaiseMuhirwa/flatnav) | 0.1.2 |
 | [GGNN](https://github.com/cgtuebingen/ggnn) | 0.9 |
 | [Glass](https://github.com/zilliztech/pyglass) | git+d2296ec |
+| [HNSW-Paley4](https://github.com/Nondual-Observer/dot-spherical-vecdb) | 2.3.1 |
 | [HNSW-RaBitQ](https://github.com/VectorDB-NTU/RaBitQ-Library) | 0.3.7 |
 | [HNSW](https://github.com/nmslib/hnswlib) | 0.8.0 |
 | [IVF (Faiss)](https://github.com/facebookresearch/faiss) | 1.14.3 |
 | [IVF-PQ (Faiss)](https://github.com/facebookresearch/faiss) | 1.14.3 |
+| [IVF-Paley4](https://github.com/Nondual-Observer/dot-spherical-vecdb) | 2.3.1 |
 | [IVF-RaBitQ](https://github.com/VectorDB-NTU/RaBitQ-Library) | 0.3.7 |
 | [Jasper](https://github.com/saltsystemslab/Jasper) | git+23647b9 |
 | [LVQ (SVS)](https://github.com/intel/ScalableVectorSearch) | 0.4.0 |
