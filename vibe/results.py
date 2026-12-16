@@ -66,9 +66,18 @@ def build_result_filepath(
     return os.path.join(*d), search_parameters
 
 
-def store_results(dataset_name: str, count: int, definition: Definition, query_arguments: Any, attrs, results, gpu):
+def store_results(
+    dataset_name: str,
+    count: int,
+    definition: Definition,
+    query_arguments: Any,
+    attrs: dict,
+    times,
+    neighbors,
+    gpu: bool,
+) -> None:
     """
-    Stores results for an algorithm (and hyperparameters) running against a dataset in a HDF5 file.
+    Stores query times and neighbor IDs in an HDF5 file. Distances are computed during export.
 
     Args:
         dataset_name (str): The name of the dataset.
@@ -76,7 +85,8 @@ def store_results(dataset_name: str, count: int, definition: Definition, query_a
         definition (Definition): The definition of the algorithm.
         query_arguments (Any): Additional arguments for the query.
         attrs (dict): Attributes to be stored in the file.
-        results (list): Results to be stored.
+        times (numpy.ndarray): Per-query search times in seconds.
+        neighbors (numpy.ndarray): Neighbor IDs, padded with -1 to the requested count.
         gpu (bool): If true, the GPU mode is activated.
     """
     import h5py
@@ -84,8 +94,7 @@ def store_results(dataset_name: str, count: int, definition: Definition, query_a
     filename, search_parameters = build_result_filepath(dataset_name, count, definition, query_arguments, gpu)
     directory, _ = os.path.split(filename)
 
-    if not os.path.isdir(directory):
-        os.makedirs(directory)
+    os.makedirs(directory, exist_ok=True)
 
     marker_path = _completion_marker_filepath(filename, search_parameters) if search_parameters else None
     if marker_path and os.path.exists(marker_path):
@@ -98,14 +107,8 @@ def store_results(dataset_name: str, count: int, definition: Definition, query_a
 
         for k, v in attrs.items():
             result_group.attrs[k] = v
-        times = result_group.create_dataset("times", (len(results),), "f")
-        neighbors = result_group.create_dataset("neighbors", (len(results), count), "i")
-        distances = result_group.create_dataset("distances", (len(results), count), "f")
-
-        for i, (time, ds) in enumerate(results):
-            times[i] = time
-            neighbors[i] = [n for n, d in ds] + [-1] * (count - len(ds))
-            distances[i] = [d for n, d in ds] + [float("inf")] * (count - len(ds))
+        result_group.create_dataset("times", data=times, dtype="f")
+        result_group.create_dataset("neighbors", data=neighbors, dtype="i")
 
     if marker_path:
         os.makedirs(os.path.dirname(marker_path), exist_ok=True)

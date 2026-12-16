@@ -3,44 +3,102 @@
 # dependencies = [
 #     "polars",
 #     "h5py",
+#     "numba",
 #     "scikit-learn",
 #     "tqdm",
 # ]
 # ///
 
 import os
+
 os.environ["HDF5_USE_FILE_LOCKING"] = "FALSE"
 
-import sys
-import numpy as np
-import pathlib
 import argparse
-import h5py
-import polars as pl
 import concurrent.futures
-from tqdm import tqdm
+import pathlib
+import sys
 from collections import defaultdict
+from functools import lru_cache
+
+import h5py
+import numpy as np
+import polars as pl
+from tqdm import tqdm
 
 
 def get_recall_values(dataset_distances, run_distances, count, epsilon=1e-3):
-    recalls = np.zeros(len(run_distances))
-    for i in range(len(run_distances)):
-        t = dataset_distances[i][count - 1] + epsilon
-        recalls[i] = (run_distances[i][:count] <= t).sum()
-    return recalls
+    thresholds = dataset_distances[:, count - 1] + epsilon
+    return (run_distances[:, :count] <= thresholds[:, None]).sum(axis=1, dtype=np.float64)
 
 
-def compute_metrics(path, true_distances):
+@lru_cache(maxsize=1)
+def _load_ground_truth(path):
+    with h5py.File(path, "r") as hfp:
+        return hfp["distances"][:]
+
+
+@lru_cache(maxsize=1)
+def _load_validation_vectors(path):
+    hfp = h5py.File(path, "r")
+    train = hfp["train"]
+    test = hfp["test"][:]
+
+    # share contiguous training data across export processes
+    offset = train.id.get_offset()
+    if offset is not None and not train.external:
+        train = np.asarray(
+            np.memmap(train.file.filename, mode="r", offset=offset, shape=train.shape, dtype=train.dtype)
+        )
+
+    return train, test
+
+
+def compute_distances(train, test, neighbors, distance):
+    from vibe.distance import metrics
+
+    if len(neighbors) != len(test):
+        raise ValueError(f"Expected {len(test)} query results, got {len(neighbors)}")
+    if np.any(neighbors < -1) or np.any(neighbors >= len(train)):
+        raise ValueError("Neighbor outside the training set")
+
+    distance_fn = metrics[distance].distance
+    distances = np.full(neighbors.shape, np.inf, dtype=np.float32)
+    for i, ids in enumerate(neighbors):
+        valid = ids != -1
+        rows = ids[valid]
+        if len(rows) == 0:
+            continue
+
+        if isinstance(train, h5py.Dataset):
+            # h5py requires sorted, unique row indices
+            unique, inverse = np.unique(rows, return_inverse=True)
+            vectors = train[unique][inverse]
+        else:
+            vectors = train[rows]
+        distances[i, valid] = distance_fn(test[i], vectors)
+
+    return distances
+
+
+def compute_metrics(path, dataset_paths):
     with h5py.File(path, "r+") as hfp:
-        for query_params in hfp.keys():
-            dataset = hfp[query_params].attrs["dataset"]
-            if "recalls" not in hfp[query_params]:
-                hfp[query_params]["recalls"] = get_recall_values(
-                    true_distances[dataset], hfp[query_params]["distances"], hfp[query_params].attrs["count"]
-                )
+        for group in hfp.values():
+            if "recalls" in group:
+                continue
+            dataset_path = dataset_paths[group.attrs["dataset"]]
+            true_distances = _load_ground_truth(dataset_path)
+            if "distances" in group:
+                # older result files already contain distances
+                distances = group["distances"][:]
+            else:
+                train, test = _load_validation_vectors(dataset_path)
+                distances = compute_distances(train, test, group["neighbors"][:], group.attrs["distance"])
+                group.create_dataset("distances", data=distances)
+
+            group["recalls"] = get_recall_values(true_distances, distances, group.attrs["count"])
 
 
-def export_results(path, data_dir):
+def export_results(path):
     try:
         with h5py.File(path, "r") as hfp:
             for query_params in hfp.keys():
@@ -86,19 +144,19 @@ def export_results(path, data_dir):
         print(f"Unable to open {path} -- skipping")
 
 
-def _process_file(file_path, data_dir, true_distances):
+def _process_file(file_path, dataset_paths):
     try:
-        compute_metrics(file_path, true_distances)
+        compute_metrics(file_path, dataset_paths)
     except KeyboardInterrupt:
         raise
     except Exception as e:
-        print(f"Invalid results file {file_path} -- skipping")
+        print(f"Skipping {file_path} because metric computation failed ({e})")
         return None, None
 
     summaries = []
     details = defaultdict(list)
 
-    for dataset, summary, detail in export_results(file_path, data_dir):
+    for dataset, summary, detail in export_results(file_path):
         summaries.append(summary)
         details[dataset].append(detail)
 
@@ -112,7 +170,7 @@ def export_all_results(path, data_dir, parallelism, output_summary, output_dir):
     output_dir = pathlib.Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    hdf5_files = list(root_path.glob("**/*.hdf5"))
+    hdf5_files = sorted(root_path.glob("**/*.hdf5"))
     if not hdf5_files:
         print("No .hdf5 files found — nothing to do.")
         return
@@ -120,18 +178,9 @@ def export_all_results(path, data_dir, parallelism, output_summary, output_dir):
     summaries = []
     dataset_details = defaultdict(list)
 
-    true_distances = {}
-    for data_path in pathlib.Path(data_dir).glob("**/*.hdf5"):
-        try:
-            name = data_path.name.replace(".hdf5", "")
-            with h5py.File(data_path) as hfp:
-                true_distances[name] = hfp["distances"][:]
-        except Exception as e:
-            print(f"Invalid dataset file {data_path}: {e}")
-            continue
-
+    dataset_paths = {p.stem: p for p in data_dir.rglob("*.hdf5")}
     with concurrent.futures.ProcessPoolExecutor(max_workers=parallelism) as pool:
-        futures = [pool.submit(_process_file, file_path, data_dir, true_distances) for file_path in hdf5_files]
+        futures = [pool.submit(_process_file, file_path, dataset_paths) for file_path in hdf5_files]
 
         try:
             with tqdm(total=len(futures), desc="Exporting results") as pbar:
@@ -221,7 +270,7 @@ def export_data_info(data_dir, output_file):
                     n, d = hfp["train"].shape
                     stats.append(dict(dataset=name, n=n, dimensions=d))
             except Exception as e:
-                print(f"Invalid dataset file {path} -- skipping")
+                print(f"Skipping invalid dataset file {path} ({e})")
                 continue
             pbar.update(1)
 

@@ -2,7 +2,7 @@ import argparse
 import json
 import os
 import time
-from typing import Tuple, List, Optional
+from typing import Optional, Tuple
 
 from vibe.algorithms.base.module import BaseANN
 
@@ -10,124 +10,93 @@ from .definitions import Definition, instantiate_algorithm
 
 
 def run_individual_query(
-    algo: BaseANN, X_train, X_test, distance: str, count: int, run_count: int, gpu: bool
-) -> Tuple[dict, list]:
-    """Run a search query using the provided algorithm and report the results.
+    algo: BaseANN, train_size: int, X_test, distance: str, count: int, run_count: int, gpu: bool
+) -> Tuple:
+    """Runs the test queries and records the search times and nearest neighbors.
 
     Args:
         algo (BaseANN): An instantiated ANN algorithm.
-        X_train (numpy.array): The training data.
-        X_test (numpy.array): The testing data.
-        distance (str): The type of distance metric to use.
+        train_size (int): The number of vectors in the training set.
+        X_test (numpy.ndarray): The test queries.
+        distance (str): The distance metric used by the dataset.
         count (int): The number of nearest neighbors to return.
-        run_count (int): The number of times to run the query.
-        gpu (bool): Flag to indicate whether to run in GPU mode or not.
+        run_count (int): The number of times to run the queries.
+        gpu (bool): Whether to run the queries in GPU mode.
 
     Returns:
-        tuple: A tuple with the attributes of the algorithm run and the results.
+        Tuple: The run attributes, including the best search time and throughput,
+            and the per-query times and neighbor IDs from the last run.
     """
-    from .distance import metrics
+    import numpy
 
-    prepared_queries = hasattr(algo, "prepare_query")
+    prepared_queries = hasattr(algo, "prepare_batch_query" if gpu else "prepare_query")
+    n_queries = len(X_test)
+    if run_count < 1 or n_queries == 0 or count < 1:
+        raise ValueError("Benchmarking requires at least one neighbor, one query and one run")
+
+    times = numpy.empty(n_queries, dtype=numpy.float64)
+    neighbors = numpy.empty((n_queries, count), dtype=numpy.int64)
+
+    def record_neighbors(row: int, ids) -> None:
+        if len(ids) > count:
+            raise ValueError(f"{algo} returned {len(ids)} results for k={count}")
+        # copy the IDs in case the next query reuses the result buffer
+        neighbors[row, : len(ids)] = ids
 
     best_search_time = float("inf")
     best_qps = 0.0
     for i in range(run_count):
-        print("Run %d/%d..." % (i + 1, run_count))
-
-        def single_query(v) -> Tuple[float, List[Tuple[int, float]]]:
-            """Executes a single query on an instantiated, ANN algorithm.
-
-            Args:
-                v (numpy.array): Vector to query.
-
-            Returns:
-                List[Tuple[float, List[Tuple[int, float]]]]: Tuple containing
-                    1. Total time taken for each query
-                    2. Result pairs consisting of (point index, distance to candidate data )
-            """
-            if prepared_queries:
-                algo.prepare_query(v, count)
-                start = time.perf_counter()
-                algo.run_prepared_query()
-                total = time.perf_counter() - start
-                candidates = algo.get_prepared_query_results()
-            else:
-                start = time.perf_counter()
-                candidates = algo.query(v, count)
-                total = time.perf_counter() - start
-
-            # make sure all returned indices are unique
-            # assert len(candidates) == len(set(candidates)), "Implementation returned duplicated candidates"
-
-            candidates = [
-                (int(idx), float(dist))
-                for idx, dist in zip(candidates, metrics[distance].distance(v, X_train[candidates]))
-            ]
-            if len(candidates) > count:
-                print(
-                    "warning: algorithm %s returned %d results, but count is only %d)" % (algo, len(candidates), count)
-                )
-            return (total, candidates)
-
-        def batch_query(X) -> Tuple[List[Tuple[float, List[Tuple[int, float]]]], float]:
-            """Executes a batch of queries on an instantiated, ANN algorithm.
-
-            Args:
-                X (numpy.array): Array containing multiple vectors to query.
-
-            Returns:
-                Tuple containing:
-                    1. List of per-query results, where each item contains query time and result pairs.
-                    2. Total batch wall-clock time.
-            """
-            if prepared_queries:
-                algo.prepare_batch_query(X, count)
-                start = time.perf_counter()
-                algo.run_batch_query()
-                total = time.perf_counter() - start
-            else:
-                start = time.perf_counter()
-                algo.batch_query(X, count)
-                total = time.perf_counter() - start
-            results = algo.get_batch_results()
-            if hasattr(algo, "get_batch_latencies"):
-                batch_latencies = algo.get_batch_latencies()
-            else:
-                batch_latencies = [total / float(len(X))] * len(X)
-
-            candidates = [
-                [
-                    (int(idx), float(dist))
-                    for idx, dist in zip(single_results, metrics[distance].distance(v, X_train[single_results]))
-                ]
-                for v, single_results in zip(X, results)
-            ]
-            return [(latency, v) for latency, v in zip(batch_latencies, candidates)], total
+        print(f"Run {i + 1}/{run_count}...")
+        neighbors.fill(-1)
 
         if gpu:
-            results, total = batch_query(X_test)
-        else:
-            results = [single_query(x) for x in X_test]
-            total = None
+            if prepared_queries:
+                algo.prepare_batch_query(X_test, count)
+                start = time.perf_counter()
+                algo.run_batch_query()
+            else:
+                start = time.perf_counter()
+                algo.batch_query(X_test, count)
+            total = time.perf_counter() - start
 
-        total_time = sum(time for time, _ in results)
-        total_candidates = sum(len(candidates) for _, candidates in results)
-        search_time = total_time / len(X_test)
-        avg_candidates = total_candidates / len(X_test)
-        best_search_time = min(best_search_time, search_time)
-        if total is None:
-            qps = 1.0 / search_time
+            results = algo.get_batch_results()
+            if hasattr(algo, "get_batch_latencies"):
+                times[:] = algo.get_batch_latencies()
+            else:
+                times.fill(total / n_queries)
+
+            if len(results) != n_queries:
+                raise ValueError(f"{algo} returned {len(results)} rows for {n_queries} queries")
+            for row, ids in enumerate(results):
+                record_neighbors(row, ids)
+            qps = n_queries / total
         else:
-            qps = len(X_test) / total
-        best_qps = max(best_qps, qps)
+            for row, v in enumerate(X_test):
+                if prepared_queries:
+                    algo.prepare_query(v, count)
+                    start = time.perf_counter()
+                    algo.run_prepared_query()
+                    times[row] = time.perf_counter() - start
+                    ids = algo.get_prepared_query_results()
+                else:
+                    start = time.perf_counter()
+                    ids = algo.query(v, count)
+                    times[row] = time.perf_counter() - start
+                record_neighbors(row, ids)
+                del ids
+            qps = n_queries / times.sum()
+
+        if neighbors.min() < -1 or neighbors.max() >= train_size:
+            raise ValueError(f"{algo} returned a neighbor outside the training set")
+        best_search_time = min(best_search_time, float(times.mean()))
+        best_qps = max(best_qps, float(qps))
 
     verbose = hasattr(algo, "query_verbose")
     attrs = {
         "gpu_mode": gpu,
         "best_search_time": best_search_time,
         "best_qps": best_qps,
-        "candidates": avg_candidates,
+        "candidates": numpy.count_nonzero(neighbors != -1) / n_queries,
         "expect_extra": verbose,
         "name": str(algo),
         "run_count": run_count,
@@ -137,7 +106,7 @@ def run_individual_query(
     additional = algo.get_additional()
     for k in additional:
         attrs[k] = additional[k]
-    return (attrs, results)
+    return attrs, times, neighbors
 
 
 def get_dataset_fn(dataset_name: str) -> str:
@@ -275,6 +244,10 @@ function"""
 
         build_time, index_size = build_index(algo, definition.constructor, X_train, X_learn, X_learn_neighbors)
 
+        train_size = len(X_train)
+        # indexes that need these arrays for queries must keep their own references
+        del X_train, X_learn, X_learn_neighbors
+
         query_argument_groups = definition.query_argument_groups or [[]]  # Ensure at least one iteration
 
         for pos, query_arguments in enumerate(query_argument_groups, 1):
@@ -282,8 +255,8 @@ function"""
             if query_arguments:
                 algo.set_query_arguments(*query_arguments)
 
-            descriptor, results = run_individual_query(
-                algo, X_train, X_test, distance, count, run_count, definition.gpu
+            descriptor, times, neighbors = run_individual_query(
+                algo, train_size, X_test, distance, count, run_count, definition.gpu
             )
 
             descriptor.update(
@@ -295,7 +268,9 @@ function"""
                 }
             )
 
-            store_results(dataset_name, count, definition, query_arguments, descriptor, results, definition.gpu)
+            store_results(
+                dataset_name, count, definition, query_arguments, descriptor, times, neighbors, definition.gpu
+            )
     finally:
         algo.cleanup()
 
