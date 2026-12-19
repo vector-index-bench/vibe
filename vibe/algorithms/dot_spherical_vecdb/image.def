@@ -1,0 +1,14 @@
+Bootstrap: localimage
+From: base.sif
+
+%post
+  git clone --depth 1 --branch v2.4.0 https://github.com/Nondual-Observer/dot-spherical-vecdb.git /tmp/dot-spherical-vecdb
+  cd /tmp/dot-spherical-vecdb || exit 1
+  git config --global --add safe.directory /tmp/dot-spherical-vecdb
+  make clean
+  make BASE_FLAGS="-std=c++17 -Wall -Wextra -Iinclude -pthread" || make portable BASE_FLAGS="-std=c++17 -Iinclude -pthread"
+  SITE_DIR="$(python3 -c 'import pathlib, numpy; print(pathlib.Path(numpy.__file__).resolve().parents[1])')"
+  cp spherical_index.py paley_core.py libsph_vecdb_neon.so "$SITE_DIR/"
+  cd / && rm -rf /tmp/dot-spherical-vecdb
+
+  python3 -c "import spherical_index as si, paley_core as pc; print('DOT Spherical VecDB v2.4.0 VIBE ready:', si.LIB_PATH, '| 3072d=', pc.decompose_paley2(3072), '| 5120d=', pc.decompose_paley2(5120))"

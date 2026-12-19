@@ -1,0 +1,70 @@
+float:
+  cosine: &dot_spherical_configs
+  - base_args: ['@metric']
+    constructor: DotSphericalHNSW
+    disabled: false
+    ood: false
+    gpu: false
+    singularity_image: dot_spherical_vecdb
+    module: vibe.algorithms.dot_spherical_vecdb
+    name: dot-spherical-hnsw
+    tags: [graph, quantization]
+    run_groups:
+      compact-4bit:
+        args:
+          M: [12, 16]
+          ef_construction: [160]
+          e8_residual: [false]
+          fp16_rerank: [false]
+          use_apl: [true]
+        query_args:
+          ef_search: [40, 64, 96, 128, 160, 240, 400, 600]
+      e8-5bit:
+        args:
+          M: [16, 24]
+          ef_construction: [200]
+          e8_residual: [true]
+          fp16_rerank: [false]
+          use_apl: [true]
+        query_args:
+          ef_search: [40, 64, 96, 128, 160, 240, 400, 600]
+      fp16-rerank:
+        args:
+          M: [16]
+          ef_construction: [200]
+          e8_residual: [false]
+          fp16_rerank: [true]
+          use_apl: [true]
+        query_args:
+          ef_search: [40, 64, 96, 128, 192, 300, 500]
+  - base_args: ['@metric']
+    constructor: DotSphericalIVF
+    disabled: false
+    ood: false
+    gpu: false
+    singularity_image: dot_spherical_vecdb
+    module: vibe.algorithms.dot_spherical_vecdb
+    name: dot-spherical-ivf
+    tags: [clustering, quantization]
+    run_groups:
+      ivf-e8:
+        args:
+          nlist: [1024, 2048]
+          build_1bit: [false]
+          e8_residual: [true]
+          fp16_rerank: [false]
+          use_apl: [true]
+        query_args:
+          nprobe: [8, 16, 32, 64, 96, 128]
+          rerank_k: [128, 256]
+      ivf-4bit-apl:
+        args:
+          nlist: [1024]
+          build_1bit: [false]
+          e8_residual: [false]
+          fp16_rerank: [false]
+          use_apl: [true]
+        query_args:
+          nprobe: [16, 32, 64, 96, 128]
+  normalized: *dot_spherical_configs
+  ip: *dot_spherical_configs
