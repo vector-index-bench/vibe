@@ -1,4 +1,4 @@
-"""Vector Index Benchmark for Embeddings (VIBE) adapter for DOT Spherical VecDB v2.3.1
+"""Vector Index Benchmark for Embeddings (VIBE) adapter for DOT Spherical VecDB v2.4.0
 (HNSW-Paley4 & IVF-Paley4 compressed-domain spherical quantization algorithms).
 """
 
