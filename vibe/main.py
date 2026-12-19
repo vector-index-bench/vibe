@@ -237,6 +237,11 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--parallelism", type=positive_int, help="Number of indexes to benchmark in parallel", default=1
     )
+    parser.add_argument(
+        "--strict-numa",
+        action="store_true",
+        help="With numactl, restrict each worker to local memory instead of allowing fallback to other NUMA nodes",
+    )
 
     args = parser.parse_args()
 

@@ -4,6 +4,7 @@ import logging
 import multiprocessing
 import os
 import queue as pyqueue
+import secrets
 import shutil
 import signal
 import subprocess
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import List, Iterable, Tuple, Optional, Set, Dict
 from collections import defaultdict, deque
 
-from .algorithms.base.module import create_temp_dir
+from .algorithms.base.module import temp_dir_location
 from .definitions import Definition
 
 try:
@@ -202,7 +203,13 @@ def _wait_for_benchmark(p, timeout, terminate_evt, logger) -> None:
             rc = p.wait(timeout=wait)
         except subprocess.TimeoutExpired:
             continue
-        logger.info(f"Process completed with return code: {rc}")
+        if rc == -signal.SIGKILL:
+            logger.error(
+                f"Process {p.pid} received SIGKILL (return code: {rc}). "
+                "Check for OOM kills and the job's memory limit and allowed NUMA nodes."
+            )
+        else:
+            logger.info(f"Process completed with return code: {rc}")
         return
 
     logger.info(f"Sending SIGTERM to PGID {p.pid}")
@@ -232,6 +239,7 @@ def run_singularity(
     local: bool,
     terminate_evt,
     image_dir: str = "./images",
+    strict_numa: bool = False,
 ) -> None:
     """Runs `run_from_cmdline` within a Singularity container with specified parameters and logs the output.
 
@@ -246,12 +254,10 @@ def run_singularity(
     if gov_path.exists() and gov_path.read_text().strip() != "performance":
         logger.warning(f"Core {cpu} not in performance mode")
 
-    cmd = []
-
     node = get_numa_node_for_cpu(cpu)
     allowed = allowed_mems()
 
-    if allowed is None:
+    if not allowed:
         logger.error("No allowed memory nodes")
         return
 
@@ -268,16 +274,15 @@ def run_singularity(
         return min(valid_allowed, key=lambda n: (distances[n], n))
 
     if shutil.which("numactl"):
-        if node is not None and (allowed is None or node in allowed):
-            cmd += ["numactl", f"--membind={node}"]
-        elif allowed:
-            base = node if node is not None else 0
-            nearest = _nearest_allowed_node(base, allowed)
-            cmd += ["numactl", f"--membind={nearest}"]
-        cmd += [f"--physcpubind={cpu}"]
+        if node is None or node not in allowed:
+            node = _nearest_allowed_node(node if node is not None else 0, allowed)
+        # A Slurm allocation can span more memory than the workers' local NUMA node.
+        policy = "membind" if strict_numa else "preferred"
+        cmd = ["numactl", f"--{policy}={node}", f"--physcpubind={cpu}"]
+        logger.info(f"Launching with {' '.join(cmd)} (allowed memory nodes: {sorted(allowed)})")
     else:
         logger.warning("numactl not found; falling back to taskset (no NUMA policy).")
-        cmd += ["taskset", "-c", str(cpu)]
+        cmd = ["taskset", "-c", str(cpu)]
 
     if not local:
         cmd += ["singularity", "exec"]
@@ -328,9 +333,11 @@ def run_singularity(
     def set_affinity_before_exec():
         os.sched_setaffinity(0, {cpu})
 
-    temp_dir = create_temp_dir(definition.algorithm)
+    # get_temp_dir() creates this directory only if the algorithm needs it
+    root, prefix = temp_dir_location(definition.algorithm)
+    temp_dir = os.path.join(root, prefix + secrets.token_hex(16))
     try:
-        cmd += ["--temp-dir", temp_dir.name]
+        cmd += ["--temp-dir", temp_dir]
         cmd.append(json.dumps(definition.arguments))
         cmd += [json.dumps(qag) for qag in definition.query_argument_groups]
 
@@ -385,9 +392,10 @@ def run_singularity(
         logger.error(f"Failed to launch command: {e}")
     finally:
         try:
-            temp_dir.cleanup()
+            if os.path.isdir(temp_dir):
+                shutil.rmtree(temp_dir)
         except OSError as e:
-            logger.warning(f"Failed to remove temporary directory {temp_dir.name} for {definition.algorithm}: {e}")
+            logger.warning(f"Failed to remove temporary directory {temp_dir} for {definition.algorithm}: {e}")
 
 
 def run_worker(cpu, args, queue, terminate_evt) -> None:
@@ -415,6 +423,7 @@ def run_worker(cpu, args, queue, terminate_evt) -> None:
                     args.local,
                     terminate_evt=terminate_evt,
                     image_dir=args.image_dir,
+                    strict_numa=args.strict_numa,
                 )
             except Exception as e:
                 logger.warning(f"Worker failed on CPU {cpu}: {e}")

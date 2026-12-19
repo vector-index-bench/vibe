@@ -5,11 +5,9 @@ import tempfile
 from multiprocessing.pool import ThreadPool
 
 
-def create_temp_dir(algorithm):
-    root = os.path.abspath("tmp")
-    os.makedirs(root, exist_ok=True)
+def temp_dir_location(algorithm):
     name = re.sub(r"\W+", "-", algorithm).strip("-")
-    return tempfile.TemporaryDirectory(prefix=f"tmp-{name}-", dir=root)
+    return os.path.abspath("tmp"), f"tmp-{name}-"
 
 
 class BaseANN(object):
@@ -20,9 +18,12 @@ class BaseANN(object):
 
     def get_temp_dir(self):
         if self.temp_dir is not None:
+            os.makedirs(self.temp_dir, mode=0o700, exist_ok=True)
             return self.temp_dir
         if self._local_temp_dir is None:
-            self._local_temp_dir = create_temp_dir(type(self).__name__.lower())
+            root, prefix = temp_dir_location(type(self).__name__.lower())
+            os.makedirs(root, exist_ok=True)
+            self._local_temp_dir = tempfile.TemporaryDirectory(prefix=prefix, dir=root)
         return self._local_temp_dir.name
 
     def cleanup(self):

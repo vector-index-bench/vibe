@@ -128,6 +128,7 @@ The run.py script does not depend on any external libraries and can therefore be
 
 Common options for run.py:
 - `--parallelism n`: Use `n` processes for benchmarking.
+- `--strict-numa`: Use `numactl` to restrict each worker to local NUMA memory.
 - `--module mod`: Run the benchmark only for algorithms in module (library) `mod`.
 - `--algorithm algo`: Run the benchmark for only algorithm `algo`.
 - `--tags tag [tag ...]`: Run the benchmark only for algorithms that have all of the given tags (`graph`, `clustering`, `tree`, `hashing`, `quantization`).
