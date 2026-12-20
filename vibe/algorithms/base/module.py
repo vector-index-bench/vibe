@@ -4,10 +4,12 @@ import re
 import tempfile
 from multiprocessing.pool import ThreadPool
 
+DEFAULT_TEMP_DIR = "./tmp"
 
-def temp_dir_location(algorithm):
+
+def temp_dir_location(algorithm, root=DEFAULT_TEMP_DIR):
     name = re.sub(r"\W+", "-", algorithm).strip("-")
-    return os.path.abspath("tmp"), f"tmp-{name}-"
+    return os.path.abspath(root), f"tmp-{name}-"
 
 
 class BaseANN(object):

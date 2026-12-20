@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import List, Iterable, Tuple, Optional, Set, Dict
 from collections import defaultdict, deque
 
-from .algorithms.base.module import temp_dir_location
+from .algorithms.base.module import DEFAULT_TEMP_DIR, temp_dir_location
 from .definitions import Definition
 
 try:
@@ -240,6 +240,7 @@ def run_singularity(
     terminate_evt,
     image_dir: str = "./images",
     strict_numa: bool = False,
+    temp_dir: str = DEFAULT_TEMP_DIR,
 ) -> None:
     """Runs `run_from_cmdline` within a Singularity container with specified parameters and logs the output.
 
@@ -284,10 +285,15 @@ def run_singularity(
         logger.warning("numactl not found; falling back to taskset (no NUMA policy).")
         cmd = ["taskset", "-c", str(cpu)]
 
+    root, prefix = temp_dir_location(definition.algorithm, temp_dir)
     if not local:
         cmd += ["singularity", "exec"]
         if definition.gpu:
             cmd += ["--nv"]
+        if root != os.path.abspath(DEFAULT_TEMP_DIR):
+            # Scratch storage may be outside the container's default mounts.
+            os.makedirs(root, exist_ok=True)
+            cmd += ["--bind", root]
         cmd += [str(Path(image_dir) / f"{definition.singularity_image}.sif")]
 
     cmd += [
@@ -334,10 +340,9 @@ def run_singularity(
         os.sched_setaffinity(0, {cpu})
 
     # get_temp_dir() creates this directory only if the algorithm needs it
-    root, prefix = temp_dir_location(definition.algorithm)
-    temp_dir = os.path.join(root, prefix + secrets.token_hex(16))
+    run_dir = os.path.join(root, prefix + secrets.token_hex(16))
     try:
-        cmd += ["--temp-dir", temp_dir]
+        cmd += ["--temp-dir", run_dir]
         cmd.append(json.dumps(definition.arguments))
         cmd += [json.dumps(qag) for qag in definition.query_argument_groups]
 
@@ -392,10 +397,10 @@ def run_singularity(
         logger.error(f"Failed to launch command: {e}")
     finally:
         try:
-            if os.path.isdir(temp_dir):
-                shutil.rmtree(temp_dir)
+            if os.path.isdir(run_dir):
+                shutil.rmtree(run_dir)
         except OSError as e:
-            logger.warning(f"Failed to remove temporary directory {temp_dir} for {definition.algorithm}: {e}")
+            logger.warning(f"Failed to remove temporary directory {run_dir} for {definition.algorithm}: {e}")
 
 
 def run_worker(cpu, args, queue, terminate_evt) -> None:
@@ -424,6 +429,7 @@ def run_worker(cpu, args, queue, terminate_evt) -> None:
                     terminate_evt=terminate_evt,
                     image_dir=args.image_dir,
                     strict_numa=args.strict_numa,
+                    temp_dir=args.temp_dir,
                 )
             except Exception as e:
                 logger.warning(f"Worker failed on CPU {cpu}: {e}")

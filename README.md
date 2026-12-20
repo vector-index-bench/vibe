@@ -128,13 +128,14 @@ The run.py script does not depend on any external libraries and can therefore be
 
 Common options for run.py:
 - `--parallelism n`: Use `n` processes for benchmarking.
-- `--strict-numa`: Use `numactl` to restrict each worker to local NUMA memory.
 - `--module mod`: Run the benchmark only for algorithms in module (library) `mod`.
 - `--algorithm algo`: Run the benchmark for only algorithm `algo`.
 - `--tags tag [tag ...]`: Run the benchmark only for algorithms that have all of the given tags (`graph`, `clustering`, `tree`, `hashing`, `quantization`).
 - `--exclude-tags tag [tag ...]`: Skip algorithms that have any of the given tags.
 - `--count k`: Run the benchmarks using `k` nearest neighbors (default 100).
 - `--gpu`: Run the benchmark in GPU mode.
+- `--temp-dir FOLDER`: Set the parent directory for temporary indexes (default `./tmp`). For example, use `--temp-dir /dev/shm` to store indexes in shared memory.
+- `--strict-numa`: Use `numactl` to restrict each worker to local NUMA memory.
 
 For all options, see
 ```sh
