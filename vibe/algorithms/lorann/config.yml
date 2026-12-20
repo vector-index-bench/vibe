@@ -17,38 +17,38 @@ uint8:
           rank: [32]
           train_size: [5]
         query_args:
-        - - {clusters_to_search: 8, points_to_rerank: 100}
+        - - {clusters_to_search: 4, points_to_rerank: 100}
+          - {clusters_to_search: 8, points_to_rerank: 100}
           - {clusters_to_search: 8, points_to_rerank: 200}
           - {clusters_to_search: 8, points_to_rerank: 400}
-          - {clusters_to_search: 8, points_to_rerank: 800}
+          - {clusters_to_search: 12, points_to_rerank: 200}
           - {clusters_to_search: 16, points_to_rerank: 100}
           - {clusters_to_search: 16, points_to_rerank: 200}
+          - {clusters_to_search: 16, points_to_rerank: 300}
           - {clusters_to_search: 16, points_to_rerank: 400}
-          - {clusters_to_search: 16, points_to_rerank: 800}
+          - {clusters_to_search: 24, points_to_rerank: 300}
           - {clusters_to_search: 24, points_to_rerank: 400}
           - {clusters_to_search: 24, points_to_rerank: 800}
-          - {clusters_to_search: 24, points_to_rerank: 1200}
-          - {clusters_to_search: 24, points_to_rerank: 1600}
           - {clusters_to_search: 32, points_to_rerank: 400}
+          - {clusters_to_search: 32, points_to_rerank: 600}
           - {clusters_to_search: 32, points_to_rerank: 800}
-          - {clusters_to_search: 32, points_to_rerank: 1200}
-          - {clusters_to_search: 32, points_to_rerank: 1600}
+          - {clusters_to_search: 48, points_to_rerank: 400}
           - {clusters_to_search: 48, points_to_rerank: 800}
           - {clusters_to_search: 48, points_to_rerank: 1200}
-          - {clusters_to_search: 48, points_to_rerank: 1600}
-          - {clusters_to_search: 48, points_to_rerank: 2400}
+          - {clusters_to_search: 64, points_to_rerank: 800}
           - {clusters_to_search: 64, points_to_rerank: 1200}
           - {clusters_to_search: 64, points_to_rerank: 1600}
-          - {clusters_to_search: 64, points_to_rerank: 2400}
-          - {clusters_to_search: 64, points_to_rerank: 3200}
+          - {clusters_to_search: 96, points_to_rerank: 1200}
           - {clusters_to_search: 128, points_to_rerank: 1200}
           - {clusters_to_search: 128, points_to_rerank: 1600}
           - {clusters_to_search: 128, points_to_rerank: 2400}
           - {clusters_to_search: 128, points_to_rerank: 3200}
+          - {clusters_to_search: 192, points_to_rerank: 2400}
           - {clusters_to_search: 256, points_to_rerank: 2400}
           - {clusters_to_search: 256, points_to_rerank: 3200}
           - {clusters_to_search: 256, points_to_rerank: 4000}
           - {clusters_to_search: 256, points_to_rerank: 4800}
+          - {clusters_to_search: 384, points_to_rerank: 6400}
 float:
   any:
   - base_args: ['@metric']
@@ -60,12 +60,56 @@ float:
     name: lorann
     tags: [clustering, quantization]
     run_groups:
-      lorann:
+      rank-32:
         args:
           quantization_bits: [8]
           n_clusters: [2048, 4096]
           global_dim: [128, 256, 384, 512]
-          rank: [32, 64]
+          rank: [32]
+          train_size: [5]
+        query_args:
+        - - {clusters_to_search: 4, points_to_rerank: 100}
+          - {clusters_to_search: 8, points_to_rerank: 100}
+          - {clusters_to_search: 8, points_to_rerank: 200}
+          - {clusters_to_search: 8, points_to_rerank: 400}
+          - {clusters_to_search: 12, points_to_rerank: 200}
+          - {clusters_to_search: 16, points_to_rerank: 100}
+          - {clusters_to_search: 16, points_to_rerank: 200}
+          - {clusters_to_search: 16, points_to_rerank: 400}
+          - {clusters_to_search: 16, points_to_rerank: 800}
+          - {clusters_to_search: 24, points_to_rerank: 400}
+          - {clusters_to_search: 24, points_to_rerank: 800}
+          - {clusters_to_search: 32, points_to_rerank: 200}
+          - {clusters_to_search: 32, points_to_rerank: 400}
+          - {clusters_to_search: 32, points_to_rerank: 800}
+          - {clusters_to_search: 48, points_to_rerank: 400}
+          - {clusters_to_search: 48, points_to_rerank: 800}
+          - {clusters_to_search: 48, points_to_rerank: 1200}
+          - {clusters_to_search: 64, points_to_rerank: 400}
+          - {clusters_to_search: 64, points_to_rerank: 1200}
+          - {clusters_to_search: 64, points_to_rerank: 1600}
+          - {clusters_to_search: 96, points_to_rerank: 800}
+          - {clusters_to_search: 128, points_to_rerank: 1200}
+          - {clusters_to_search: 128, points_to_rerank: 1600}
+          - {clusters_to_search: 128, points_to_rerank: 2400}
+          - {clusters_to_search: 128, points_to_rerank: 3200}
+          - {clusters_to_search: 192, points_to_rerank: 1200}
+          - {clusters_to_search: 256, points_to_rerank: 1200}
+          - {clusters_to_search: 256, points_to_rerank: 2400}
+          - {clusters_to_search: 256, points_to_rerank: 3200}
+          - {clusters_to_search: 256, points_to_rerank: 4000}
+          - {clusters_to_search: 256, points_to_rerank: 4800}
+          - {clusters_to_search: 384, points_to_rerank: 2400}
+          - {clusters_to_search: 512, points_to_rerank: 3200}
+          - {clusters_to_search: 512, points_to_rerank: 4000}
+          - {clusters_to_search: 512, points_to_rerank: 4800}
+          - {clusters_to_search: 512, points_to_rerank: 5600}
+      rank-64:
+        args:
+          quantization_bits: [8]
+          n_clusters: [2048, 4096]
+          global_dim: [128, 256, 384, 512]
+          rank: [64]
           train_size: [5]
         query_args:
         - - {clusters_to_search: 8, points_to_rerank: 100}
@@ -78,29 +122,29 @@ float:
           - {clusters_to_search: 16, points_to_rerank: 800}
           - {clusters_to_search: 24, points_to_rerank: 400}
           - {clusters_to_search: 24, points_to_rerank: 800}
-          - {clusters_to_search: 24, points_to_rerank: 1200}
-          - {clusters_to_search: 24, points_to_rerank: 1600}
+          - {clusters_to_search: 32, points_to_rerank: 200}
           - {clusters_to_search: 32, points_to_rerank: 400}
           - {clusters_to_search: 32, points_to_rerank: 800}
-          - {clusters_to_search: 32, points_to_rerank: 1200}
           - {clusters_to_search: 32, points_to_rerank: 1600}
           - {clusters_to_search: 48, points_to_rerank: 800}
-          - {clusters_to_search: 48, points_to_rerank: 1200}
           - {clusters_to_search: 48, points_to_rerank: 1600}
           - {clusters_to_search: 48, points_to_rerank: 2400}
+          - {clusters_to_search: 64, points_to_rerank: 400}
           - {clusters_to_search: 64, points_to_rerank: 1200}
           - {clusters_to_search: 64, points_to_rerank: 1600}
           - {clusters_to_search: 64, points_to_rerank: 2400}
           - {clusters_to_search: 64, points_to_rerank: 3200}
+          - {clusters_to_search: 96, points_to_rerank: 800}
           - {clusters_to_search: 128, points_to_rerank: 1200}
           - {clusters_to_search: 128, points_to_rerank: 1600}
           - {clusters_to_search: 128, points_to_rerank: 2400}
           - {clusters_to_search: 128, points_to_rerank: 3200}
+          - {clusters_to_search: 256, points_to_rerank: 1200}
           - {clusters_to_search: 256, points_to_rerank: 2400}
           - {clusters_to_search: 256, points_to_rerank: 3200}
-          - {clusters_to_search: 256, points_to_rerank: 4000}
           - {clusters_to_search: 256, points_to_rerank: 4800}
           - {clusters_to_search: 512, points_to_rerank: 3200}
           - {clusters_to_search: 512, points_to_rerank: 4000}
           - {clusters_to_search: 512, points_to_rerank: 4800}
           - {clusters_to_search: 512, points_to_rerank: 5600}
+          - {clusters_to_search: 1024, points_to_rerank: 8000}
