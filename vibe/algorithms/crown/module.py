@@ -1,25 +1,28 @@
-"""Crown family -> VIBE module (WRAPPER PHASE 1, 2026-12-02 — the intelligent
-wrapper: ONE module, per-dataset profiles, runtime N/D).
+"""Crown family -> VIBE module (ONE module, per-dataset profiles, runtime N/D).
 
 Profiles:
   - glove-200-cosine: the GENERAL `glove_engine` binary (runtime n/d from the
-    data files; the night's banked arms via env). fit() row-normalizes the
-    RAW hdf5 train (cosine = IP on normalized; X2 fix) and runs the
-    fit_prep -> pq_vamana chain (base recipe); a documented prebuilt
-    short-circuit (YP_PREBUILT_DIR) supports rehearsal windows.
-  - yahoo-minilm-384-normalized: the legacy rehearsed crown binary (S5 lane),
-    untouched behavior.
+    data files). fit() row-normalizes the RAW hdf5 train (cosine = IP on
+    normalized) and runs the fit_prep -> pq_vamana -> coloc_build chain
+    (champion R32/L400/a1.05/p2 h2+ssg f32 recipe + ITQ encoder).
+  - yahoo-minilm-384-normalized: the SAME `glove_engine` binary (generic-d
+    runtime-d SIMD + per-edge coloc for any d % 4 == 0) on the crown-t1 QR
+    encoder + R32/L400/a1.05/p2 f32 graph.
+
+Runtime index artifacts are written to a fresh tempdir under os.getcwd()
+(writable inside VIBE's read-only Singularity/Apptainer image), never /opt.
+YP_PREBUILT_DIR / YP_GLOVE_DATA / YP_DATA_DIR remain optional local overrides.
 
 Query path: persistent serve mode via the prepared-query hooks (prepare
 untimed; the timed unit is one pipe round-trip; ids only, k=count).
 RERANK=1 is ALWAYS set: the exact-rerank stage is load-bearing for the
-official recall basis (est-key-only top-100 measured 0.5636 vs 0.95282 —
-COUNCIL_NIGHT_20261202.md). Queries are row-normalized wrapper-side when the
+official recall basis. Queries are row-normalized wrapper-side when the
 profile says so (the hdf5 test rows are RAW for cosine datasets).
 """
 import json
 import os
 import subprocess
+import tempfile
 
 import numpy as np
 
@@ -32,7 +35,6 @@ PROFILES = {
         "bin_env": "GLOVE_ENGINE_BIN",
         "bin_default": "/opt/crown/glove_engine",
         "data_env": "YP_GLOVE_DATA",
-        "data_default": "/opt/crown/data_glove",
         "ef_default": 5120,
         "build": {"R": 32, "L": 400, "alpha": 1.05, "passes": 2,
                   "select": "h2", "ssg": 1},  # CHAMPION RECIPE (manifest law:
@@ -46,15 +48,14 @@ PROFILES = {
     },
     ("normalized", 384): {
         "name": "yahoo",
-        "bin_env": "CROWN_BIN",
-        "bin_default": "/opt/crown/crown",
+        "bin_env": "GLOVE_ENGINE_BIN",
+        "bin_default": "/opt/crown/glove_engine",
         "data_env": "YP_DATA_DIR",
-        "data_default": "/opt/crown/data",
         "ef_default": 256,
         "build": {"R": 32, "L": 400, "alpha": 1.05, "passes": 2},
-        "normalize": False,
-        "encoder": "qr",  # the rehearsed S5 yahoo path, bit-identical
-        "coloc": False,
+        "normalize": False,  # official yahoo-minilm-384-normalized is already unit-norm
+        "encoder": "qr",  # the rehearsed crown-t1 yahoo path (edge_fnv 232f16ac03727ae1)
+        "coloc": True,  # GENERIC-D coloc (greedy_dyn_coloc, d % 4 == 0): 244 -> 590.2 VM QPS
     },
 }
 
@@ -71,6 +72,7 @@ class Crown(BaseANN):
         }
         self.profile = None  # resolved in fit() from (metric, d)
         self.ef = None
+        self._n = None
         self._proc = None
         self._srv_k = None
 
@@ -78,6 +80,7 @@ class Crown(BaseANN):
     def fit(self, X):
         X = np.asarray(X, dtype=np.float32)
         n, d = X.shape
+        self._n = n
         key = (self.metric, d)
         if key not in PROFILES:
             raise RuntimeError(
@@ -100,15 +103,26 @@ class Crown(BaseANN):
                 norms = np.linalg.norm(X, axis=1)
                 norms[norms == 0] = 1.0
                 X = (X / norms[:, None]).astype(np.float32)
-            self.data = os.environ.get(self.profile["data_env"], self.profile["data_default"])
+            # VIBE runs `singularity exec` without --writable: /opt is read-only
+            # squashfs. Build the index in a fresh workdir under the writable
+            # invocation directory (same pattern as pag/diskann/ngt/svs).
+            self.data = os.environ.get(self.profile["data_env"]) or tempfile.mkdtemp(
+                prefix=f"crown_{self.profile['name']}_", dir=os.getcwd())
             self._build(X, self.data)
         # colocation arm: on by default for profiles that support it, when the
-        # artifact exists (built offline by coloc_build; +47% banked).
-        if self.profile.get("coloc"):
+        # artifact exists (built offline by coloc_build). Always re-point
+        # GLOVE_COLOC at THIS dataset's artifact (never leak a prior dataset's
+        # path into this engine, which would trip Coloc2::parse). YP_NO_COLOC=1
+        # forces the turbo-OFF arm for A/B parity rehearsals.
+        if self.profile.get("coloc") and os.environ.get("YP_NO_COLOC") != "1":
             coloc = os.path.join(self.data, "coloc2bit.bin")
-            if os.path.exists(coloc) and "GLOVE_COLOC" not in os.environ:
+            if os.path.exists(coloc):
                 os.environ["GLOVE_COLOC"] = coloc
                 os.environ.setdefault("GLOVE_HEAP4", "1")
+            else:
+                os.environ.pop("GLOVE_COLOC", None)
+        else:
+            os.environ.pop("GLOVE_COLOC", None)
 
     def _build(self, X, data):
         """Full build chain (base recipe): train.f32 -> fit_prep.py (rotation,
@@ -162,11 +176,16 @@ class Crown(BaseANN):
         if self.profile.get("coloc"):
             coloc_build = os.environ.get(
                 "COLOC_BUILD_BIN", "/opt/crown/coloc_build")
+            coloc_path = os.path.join(data, "coloc2bit.bin")
+            # Never leave a stale coloc artifact from an earlier build in a
+            # reused YP_*_DATA dir: a failed coloc_build must fall back cleanly.
+            if os.path.exists(coloc_path):
+                os.remove(coloc_path)
             try:
                 subprocess.run(
                     [coloc_build, out_graph, os.path.join(data, "codes2bit.u8"),
                      os.path.join(data, "dec_norm2.f32"),
-                     os.path.join(data, "coloc2bit.bin")],
+                     coloc_path],
                     check=True, env=dict(os.environ),
                 )
             except Exception as ex:
@@ -177,9 +196,9 @@ class Crown(BaseANN):
             os.symlink(train, payload)
         # codes2bit.u8 / dec_norm2.f32 / est_meta.json / rot_P.f32 are written
         # by fit_prep.py under these exact engine-loadable names.
-        json.dump({"n": n, "d": d, "metric": self.metric,
-                   "params": self.profile["build"]},
-                  open(os.path.join(data, "fit_meta.json"), "w"))
+        with open(os.path.join(data, "fit_meta.json"), "w") as fh:
+            json.dump({"n": n, "d": d, "metric": self.metric,
+                       "params": self.profile["build"]}, fh)
 
     # ---- query args ----
     def set_query_arguments(self, ef):
@@ -227,10 +246,18 @@ class Crown(BaseANN):
         self._proc.stdin.write(self._pending.tobytes())
         self._proc.stdin.flush()
         raw = self._proc.stdout.read(self._srv_k * 4)
+        if len(raw) != self._srv_k * 4:
+            raise RuntimeError(
+                f"crown engine pipe closed early: got {len(raw)}/{self._srv_k * 4} bytes")
         self._presult = np.frombuffer(raw, dtype=np.uint32).astype(np.int64)
 
     def get_prepared_query_results(self):
-        return self._presult
+        # The engine zero-pads short candidate lists with u32::MAX; filter
+        # sentinels so VIBE's untimed X_train[candidates] never goes out of range.
+        res = self._presult
+        if self._n is not None:
+            res = res[res < self._n]
+        return res
 
     # ---- non-prepared fallbacks (not used by the CPU runner; kept for API) ----
     def query(self, v, n):
@@ -239,10 +266,12 @@ class Crown(BaseANN):
         return self.get_prepared_query_results()
 
     def __str__(self):
-        prof = self.profile["name"] if self.profile else "unfitted"
-        b = (self.profile or {}).get("build", {})
-        recipe = "R{L}/a{a}/p{p}/sel{sel}/ssg{ssg}/prune-f32".format(
-            L=b.get("L"), a=b.get("alpha"), p=b.get("passes"),
-            sel=b.get("select", "-"), ssg=b.get("ssg", "-"))
+        p = self.profile or {}
+        prof = p.get("name", "unfitted")
+        b = dict(p.get("build", {}))
+        b.update(self.build_override)
         return (f"Crown(profile={prof}, ef={self.ef}, rerank=f32, "
-                f"build={b.get('R')}/{recipe})")
+                f"encoder={p.get('encoder', '-')}, coloc={p.get('coloc', False)}, "
+                f"normalize={p.get('normalize', False)}, "
+                f"build=R{b.get('R')}/L{b.get('L')}/a{b.get('alpha')}/p{b.get('passes')}"
+                f"/sel{b.get('select', '-')}/ssg{b.get('ssg', '-')}/prune-f32)")

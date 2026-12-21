@@ -73,7 +73,8 @@ for s in range(0, n, CH):
 mu = (s1 / n).astype(np.float32)
 var = (s2 / n - (s1 / n) ** 2).astype(np.float32)
 sd = np.sqrt(np.maximum(var, 0)).astype(np.float32); sd[sd < 1e-6] = 1.0
-json.dump({'d': d, 'mu': mu.tolist(), 'sigma': sd.tolist()}, open(f'{out}/est_meta.json', 'w'))
+with open(f'{out}/est_meta.json', 'w') as fh:
+    json.dump({'d': d, 'mu': mu.tolist(), 'sigma': sd.tolist()}, fh)
 
 print("pass 2: codes + dec_norm2 ...", flush=True)
 codesf = open(f'{out}/codes2bit.u8', 'wb')
@@ -126,5 +127,6 @@ codes_pq.tofile(f'{out}/pq_codes.u8')
 meta = {"n": n, "d": d, "groups": groups, "group_dims": gd, "levels": lv,
         "row_bytes": groups, "codes": f"{out}/pq_codes.u8",
         "centroids": cents.reshape(-1).tolist()}
-json.dump(meta, open(f'{out}/pq_meta.json', 'w'))
+with open(f'{out}/pq_meta.json', 'w') as fh:
+    json.dump(meta, fh)
 print("fit prep complete", flush=True)
