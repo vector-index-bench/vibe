@@ -22,7 +22,7 @@
 - 🚀 Support for GPU algorithms
 
 ### Scope
-VIBE compares approximate nearest neighbor search algorithms, typically with one representative high-performing implementation per algorithm. Additional implementations are also considered when they introduce a significant addition, such as quantization. This algorithm-level comparison also means that we do not aim to benchmark vector databases or cloud services.
+VIBE compares approximate nearest neighbor search algorithms, typically with one representative high-performing implementation per algorithm. We also consider additional implementations that offer significant algorithmic additions not yet in VIBE. This algorithm-level comparison excludes vector databases and cloud services.
 
 ### Results
 The current VIBE results can be viewed on our website:
@@ -31,7 +31,7 @@ https://vector-index-bench.github.io
 
 The website also features several other tools and visualizations to explore the results, and the [result files](https://github.com/vector-index-bench/vector-index-bench.github.io/releases) are also available in the website repository.
 
-Each CPU benchmark runs on a single core of an AMD Turin 9965 processor. GPU benchmarks run on an NVIDIA GH200 (96 GB).
+Each CPU benchmark is run on a single core of an AMD Turin 9965 processor. The GPU benchmarks are run on an NVIDIA GH200 (96 GB).
 
 ### Publication
 E. Jääsaari, V. Hyvönen, M. Ceccarello, T. Roos, M. Aumüller. [VIBE: Vector Index Benchmark for Embeddings](https://openreview.net/forum?id=6Sx6ra1QLz). Journal of Data-centric Machine Learning Research, 2026.
