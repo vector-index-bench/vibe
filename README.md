@@ -268,7 +268,7 @@ Deprecated datasets will remain available, but their benchmark results will not 
 | Method | Version |
 |--------|---------|
 | [ANNOY](https://github.com/spotify/annoy) | 1.17.3 |
-| [CAGRA](https://github.com/rapidsai/cuvs) | 26.04.00 |
+| [CAGRA](https://github.com/rapidsai/cuvs) | 26.12.00 |
 | [DEG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.3 |
 | [DEG-QG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.3 |
 | [FALCONN++](https://github.com/NinhPham/FalconnPP) | git+5fd3f17 |
