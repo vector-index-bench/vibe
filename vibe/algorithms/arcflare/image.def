@@ -13,7 +13,7 @@ From: base.sif
   git clone https://github.com/vdaas/ArcFlare.git /ArcFlare
   cd /ArcFlare
   git config --global --add safe.directory /ArcFlare
-  git reset --hard d4fba14137b241e6deb42c27f408551f4b09a531
+  git reset --hard 350c7d88c50aade67ecf91b50cc22c3023d5d1a0
 
   pip install --no-cache-dir "scikit-build-core>=1.2.0" "nanobind>=3.1.0"
   CC=clang-23 CXX=clang++-23 LDFLAGS="-fuse-ld=lld-23" \
