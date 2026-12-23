@@ -74,7 +74,7 @@ float:
   any:
   - base_args: ['@metric']
     constructor: QG
-    disabled: false
+    disabled: true
     singularity_image: ngt
     module: vibe.algorithms.ngt
     name: ngt-qg

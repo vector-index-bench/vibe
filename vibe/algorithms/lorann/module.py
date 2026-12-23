@@ -48,7 +48,7 @@ class Lorann(BaseANN):
             self.train_size,
             distance,
             False,
-            False,
+            True,
         )
         self.index.build(True, False, 1)
 
@@ -87,7 +87,7 @@ class Lorann(BaseANN):
             self.train_size,
             distance,
             False,
-            False,
+            True,
         )
         self.index.build(True, False, 1, X_learn)
 

@@ -6,7 +6,7 @@ float:
     singularity_image: pag
     module: vibe.algorithms.pag
     name: pag
-    tags: [graph]
+    tags: [graph, quantization]
     run_groups:
       base:
         args:

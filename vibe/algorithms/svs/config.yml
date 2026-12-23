@@ -2,7 +2,7 @@ uint8:
   euclidean:
   - base_args: ['@metric']
     constructor: SVSVamana
-    disabled: false
+    disabled: true
     singularity_image: svs
     module: vibe.algorithms.svs
     name: vamana(svs)
@@ -48,7 +48,7 @@ float:
           search_window_size: [10, 20, 40, 80, 100, 125, 150, 200, 300, 400, 500, 600, 800, 1000]
   - base_args: ['@metric']
     constructor: SVSVamanaLVQ
-    disabled: false
+    disabled: true
     singularity_image: svs
     module: vibe.algorithms.svs
     name: vamana-lvq(svs)
@@ -70,7 +70,7 @@ float:
           search_window_size: [10, 20, 40, 80, 100, 125, 150, 200, 300, 400, 500, 600, 800, 1000]
   - base_args: ['@metric']
     constructor: SVSVamanaLeanVec
-    disabled: false
+    disabled: true
     singularity_image: svs
     module: vibe.algorithms.svs
     name: vamana-leanvec(svs)

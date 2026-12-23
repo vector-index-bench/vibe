@@ -4,6 +4,7 @@ import logging
 import multiprocessing
 import os
 import queue as pyqueue
+import secrets
 import shutil
 import signal
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import List, Iterable, Tuple, Optional, Set, Dict
 from collections import defaultdict, deque
 
+from .algorithms.base.module import DEFAULT_TEMP_DIR, temp_dir_location
 from .definitions import Definition
 
 try:
@@ -24,6 +26,7 @@ except Exception:
 
 
 logger = logging.getLogger("vibe")
+_TERMINATION_GRACE_SECONDS = 5
 
 
 def _expand_ranges(spec: str) -> Set[int]:
@@ -185,6 +188,47 @@ def kill_process(p):
             pass
 
 
+def _wait_for_benchmark(p, timeout, terminate_evt, logger) -> None:
+    deadline = time.monotonic() + timeout if timeout and timeout > 0 else None
+
+    while not terminate_evt.is_set():
+        wait = 0.5
+        if deadline is not None:
+            wait = min(wait, deadline - time.monotonic())
+            if wait <= 0:
+                logger.warning(f"Process {p.pid} exceeded timeout of {timeout}s")
+                break
+
+        try:
+            rc = p.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            continue
+        if rc == -signal.SIGKILL:
+            logger.error(
+                f"Process {p.pid} received SIGKILL (return code: {rc}). "
+                "Check for OOM kills and the job's memory limit and allowed NUMA nodes."
+            )
+        else:
+            logger.info(f"Process completed with return code: {rc}")
+        return
+
+    logger.info(f"Sending SIGTERM to PGID {p.pid}")
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+    try:
+        p.wait(timeout=_TERMINATION_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Process {p.pid} unresponsive to SIGTERM, sending SIGKILL")
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait()
+
+
 def run_singularity(
     definition: Definition,
     dataset: str,
@@ -195,6 +239,8 @@ def run_singularity(
     local: bool,
     terminate_evt,
     image_dir: str = "./images",
+    strict_numa: bool = False,
+    temp_dir: str = DEFAULT_TEMP_DIR,
 ) -> None:
     """Runs `run_from_cmdline` within a Singularity container with specified parameters and logs the output.
 
@@ -209,12 +255,10 @@ def run_singularity(
     if gov_path.exists() and gov_path.read_text().strip() != "performance":
         logger.warning(f"Core {cpu} not in performance mode")
 
-    cmd = []
-
     node = get_numa_node_for_cpu(cpu)
     allowed = allowed_mems()
 
-    if allowed is None:
+    if not allowed:
         logger.error("No allowed memory nodes")
         return
 
@@ -231,21 +275,25 @@ def run_singularity(
         return min(valid_allowed, key=lambda n: (distances[n], n))
 
     if shutil.which("numactl"):
-        if node is not None and (allowed is None or node in allowed):
-            cmd += ["numactl", f"--membind={node}"]
-        elif allowed:
-            base = node if node is not None else 0
-            nearest = _nearest_allowed_node(base, allowed)
-            cmd += ["numactl", f"--membind={nearest}"]
-        cmd += [f"--physcpubind={cpu}"]
+        if node is None or node not in allowed:
+            node = _nearest_allowed_node(node if node is not None else 0, allowed)
+        # A Slurm allocation can span more memory than the workers' local NUMA node.
+        policy = "membind" if strict_numa else "preferred"
+        cmd = ["numactl", f"--{policy}={node}", f"--physcpubind={cpu}"]
+        logger.info(f"Launching with {' '.join(cmd)} (allowed memory nodes: {sorted(allowed)})")
     else:
         logger.warning("numactl not found; falling back to taskset (no NUMA policy).")
-        cmd += ["taskset", "-c", str(cpu)]
+        cmd = ["taskset", "-c", str(cpu)]
 
+    root, prefix = temp_dir_location(definition.algorithm, temp_dir)
     if not local:
         cmd += ["singularity", "exec"]
         if definition.gpu:
             cmd += ["--nv"]
+        if root != os.path.abspath(DEFAULT_TEMP_DIR):
+            # Scratch storage may be outside the container's default mounts.
+            os.makedirs(root, exist_ok=True)
+            cmd += ["--bind", root]
         cmd += [str(Path(image_dir) / f"{definition.singularity_image}.sif")]
 
     cmd += [
@@ -269,8 +317,6 @@ def run_singularity(
         cmd += ["--gpu"]
     if definition.ood:
         cmd += ["--ood"]
-    cmd.append(json.dumps(definition.arguments))
-    cmd += [json.dumps(qag) for qag in definition.query_argument_groups]
 
     env = dict(
         os.environ,
@@ -293,7 +339,13 @@ def run_singularity(
     def set_affinity_before_exec():
         os.sched_setaffinity(0, {cpu})
 
+    # get_temp_dir() creates this directory only if the algorithm needs it
+    run_dir = os.path.join(root, prefix + secrets.token_hex(16))
     try:
+        cmd += ["--temp-dir", run_dir]
+        cmd.append(json.dumps(definition.arguments))
+        cmd += [json.dumps(qag) for qag in definition.query_argument_groups]
+
         with subprocess.Popen(
             cmd,
             env=env,
@@ -305,8 +357,6 @@ def run_singularity(
             close_fds=True,
             preexec_fn=set_affinity_before_exec,
         ) as p:
-            pgid = p.pid
-
             logger.info(f"Started process PID={p.pid}")
 
             reader_done = threading.Event()
@@ -323,75 +373,9 @@ def run_singularity(
             reader = threading.Thread(target=stream_lines, daemon=False)
             reader.start()
 
-            if terminate_evt.is_set():
-                try:
-                    os.killpg(pgid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-
-            def stopper():
-                while True:
-                    if p.poll() is not None:
-                        return
-
-                    if terminate_evt.is_set():
-                        if p.poll() is None:
-                            logger.info(f"Sending SIGTERM to PGID {pgid}")
-                            try:
-                                os.killpg(pgid, signal.SIGTERM)
-                            except ProcessLookupError:
-                                pass
-                            except Exception as e:
-                                logger.warning(f"Failed to kill PGID {pgid}: {e}")
-                        return
-
-                    time.sleep(1.0)
-
-            stopper_thread = threading.Thread(target=stopper, daemon=True)
-            stopper_thread.start()
-
-            timeout = timeout if timeout > 0 else None
-            killed_by_timeout = False
-
             try:
-                rc = p.wait(timeout=timeout)
-                logger.info(f"Process completed with return code: {rc}")
-
-            except subprocess.TimeoutExpired:
-                killed_by_timeout = True
-
-                logger.warning(f"Process {p.pid} exceeded timeout of {timeout}s")
-                try:
-                    os.killpg(pgid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    logger.warning(f"Process {p.pid} unresponsive to SIGTERM, sending SIGKILL")
-                    try:
-                        os.killpg(pgid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    try:
-                        p.wait(timeout=1)
-                    except subprocess.TimeoutExpired:
-                        logger.error(f"Process {p.pid} could not be killed")
-
+                _wait_for_benchmark(p, timeout, terminate_evt, logger)
             finally:
-                stopper_thread.join(timeout=0.5)
-
-                if terminate_evt.is_set() and not killed_by_timeout:
-                    try:
-                        p.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(pgid, signal.SIGKILL)
-                            p.wait(timeout=1)
-                        except (ProcessLookupError, subprocess.TimeoutExpired):
-                            pass
-
                 try:
                     if p.stdout:
                         p.stdout.close()
@@ -411,10 +395,16 @@ def run_singularity(
                         logger.warning("Output streaming thread did not terminate cleanly")
     except FileNotFoundError as e:
         logger.error(f"Failed to launch command: {e}")
-        return
+    finally:
+        try:
+            if os.path.isdir(run_dir):
+                shutil.rmtree(run_dir)
+        except OSError as e:
+            logger.warning(f"Failed to remove temporary directory {run_dir} for {definition.algorithm}: {e}")
 
 
 def run_worker(cpu, args, queue, terminate_evt) -> None:
+    previous_sigint = signal.signal(signal.SIGINT, signal.SIG_IGN)
     logger = logging.getLogger("vibe")
 
     try:
@@ -438,11 +428,13 @@ def run_worker(cpu, args, queue, terminate_evt) -> None:
                     args.local,
                     terminate_evt=terminate_evt,
                     image_dir=args.image_dir,
+                    strict_numa=args.strict_numa,
+                    temp_dir=args.temp_dir,
                 )
             except Exception as e:
                 logger.warning(f"Worker failed on CPU {cpu}: {e}")
     finally:
-        pass
+        signal.signal(signal.SIGINT, previous_sigint)
 
 
 def backgroundize_orchestrator() -> None:
@@ -553,9 +545,9 @@ def create_workers_and_execute(definitions: List[Definition], args: argparse.Nam
             except Exception:
                 pass
 
-        deadline = time.time() + 5
+        deadline = time.monotonic() + _TERMINATION_GRACE_SECONDS + 5
         for p in procs:
-            timeout = max(0.1, deadline - time.time())
+            timeout = max(0.1, deadline - time.monotonic())
             p.join(timeout=timeout)
 
         for p in procs:

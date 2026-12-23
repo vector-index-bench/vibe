@@ -4,8 +4,8 @@
 
 VIBE benchmarks **algorithms**, with one representative implementation per algorithm by default. Before adding a method, check the [existing algorithms](../README.md#algorithms):
 
-- New algorithms are welcome.
-- Additional implementations of an existing algorithm should introduce a significant algorithmic addition, such as quantization.
+- New algorithms are welcome. We give priority to methods described in published research.
+- Additional implementations of an existing algorithm should offer significant algorithmic additions not yet in VIBE. Note: VIBE already covers quantization, and new implementations of HNSW or Vamana are unlikely to be accepted.
 - Vector databases and database service integrations are out of scope.
 
 ## Integration
@@ -124,4 +124,4 @@ Set `gpu: true` for GPU methods. They run only with `run.py --gpu` and must impl
 
 ### 4. Update the README and open a pull request
 
-Add the method and pinned implementation version to the [README](../README.md), then open a pull request.
+Add the method and pinned implementation version to the [README](../README.md), then open a pull request. We greatly prefer human-written pull request descriptions.

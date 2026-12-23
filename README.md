@@ -22,16 +22,16 @@
 - 🚀 Support for GPU algorithms
 
 ### Scope
-VIBE compares approximate nearest neighbor search algorithms, typically with one representative high-performing implementation per algorithm. Additional implementations are also considered when they introduce a significant addition, such as quantization. This algorithm-level comparison also means that we do not aim to benchmark vector databases or cloud services.
+VIBE compares approximate nearest neighbor search algorithms, typically with one representative high-performing implementation per algorithm. We also consider additional implementations that offer significant algorithmic additions not yet in VIBE. This algorithm-level comparison excludes vector databases and cloud services.
 
 ### Results
 The current VIBE results can be viewed on our website:
 
 https://vector-index-bench.github.io
 
-The website also features several other tools and visualizations to explore the results, and the [result files](https://github.com/vector-index-bench/vector-index-bench.github.io/tree/main/results) are also available in the website repository.
+The website also features several other tools and visualizations to explore the results, and the [result files](https://github.com/vector-index-bench/vector-index-bench.github.io/releases) are also available in the website repository.
 
-The results are run on Intel Xeon Gold 6230 (Cascade Lake) CPUs with support for AVX-512 instructions. All algorithms are benchmarked using a single core. The GPU algorithms are run using an NVIDIA V100 (32 GB). The next results update will use AMD Turin 9965 CPUs, while GPU algorithms will be run using NVIDIA GH200 (96 GB).
+Each CPU benchmark is run on a single core of an AMD Turin 9965 processor. The GPU benchmarks are run on an NVIDIA GH200 (96 GB).
 
 ### Publication
 E. Jääsaari, V. Hyvönen, M. Ceccarello, T. Roos, M. Aumüller. [VIBE: Vector Index Benchmark for Embeddings](https://openreview.net/forum?id=6Sx6ra1QLz). Journal of Data-centric Machine Learning Research, 2026.
@@ -134,6 +134,8 @@ Common options for run.py:
 - `--exclude-tags tag [tag ...]`: Skip algorithms that have any of the given tags.
 - `--count k`: Run the benchmarks using `k` nearest neighbors (default 100).
 - `--gpu`: Run the benchmark in GPU mode.
+- `--temp-dir FOLDER`: Set the parent directory for temporary indexes (default `./tmp`). For example, use `--temp-dir /dev/shm` to store indexes in shared memory.
+- `--strict-numa`: Use `numactl` to restrict each worker to local NUMA memory.
 
 For all options, see
 ```sh
@@ -267,7 +269,7 @@ Deprecated datasets will remain available, but their benchmark results will not 
 |--------|---------|
 | [ANNOY](https://github.com/spotify/annoy) | 1.17.3 |
 | [ArcFlare](https://github.com/vdaas/ArcFlare) | git+fbf612c |
-| [CAGRA](https://github.com/rapidsai/cuvs) | 26.04.00 |
+| [CAGRA](https://github.com/rapidsai/cuvs) | 26.12.00 |
 | [DEG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.3 |
 | [DEG-QG](https://github.com/Visual-Computing/DynamicExplorationGraph) | 0.3.3 |
 | [FALCONN++](https://github.com/NinhPham/FalconnPP) | git+5fd3f17 |
@@ -276,20 +278,21 @@ Deprecated datasets will remain available, but their benchmark results will not 
 | [Glass](https://github.com/zilliztech/pyglass) | git+d2296ec |
 | [HNSW-RaBitQ](https://github.com/VectorDB-NTU/RaBitQ-Library) | 0.3.7 |
 | [HNSW](https://github.com/nmslib/hnswlib) | 0.8.0 |
-| [IVF (Faiss)](https://github.com/facebookresearch/faiss) | 1.14.3 |
-| [IVF-PQ (Faiss)](https://github.com/facebookresearch/faiss) | 1.14.3 |
+| [IVF (Faiss)](https://github.com/facebookresearch/faiss) | 1.16.0 |
+| [IVF-PQ (Faiss)](https://github.com/facebookresearch/faiss) | 1.16.0 |
 | [IVF-RaBitQ](https://github.com/VectorDB-NTU/RaBitQ-Library) | 0.3.7 |
 | [Jasper](https://github.com/saltsystemslab/Jasper) | git+23647b9 |
-| [LVQ (SVS)](https://github.com/intel/ScalableVectorSearch) | 0.4.0 |
-| [LeanVec (SVS)](https://github.com/intel/ScalableVectorSearch) | 0.4.0 |
+| [LVQ (SVS)](https://github.com/intel/ScalableVectorSearch) | 0.5.1 |
+| [LeanVec (SVS)](https://github.com/intel/ScalableVectorSearch) | 0.5.1 |
 | [LoRANN](https://github.com/ejaasaari/lorann) | 1.0.1 |
-| [MLANN](https://github.com/ejaasaari/mlann) | git+de8f9d6 |
+| [MLANN](https://github.com/ejaasaari/mlann) | git+5ce6ce8 |
 | [MRPT](https://github.com/vioshyvo/mrpt) | 2.0.4 |
 | [NGT-ONNG](https://github.com/yahoojapan/NGT/) | 2.7.4 |
 | [NGT-QG](https://github.com/yahoojapan/NGT/) | 2.7.4 |
-| [NSG](https://github.com/facebookresearch/faiss) | 1.14.3 |
+| [NSG](https://github.com/facebookresearch/faiss) | 1.16.0 |
 | [PAG](https://github.com/KejingLu-810/PAG) | git+ee34ed7 |
-| [PDX](https://github.com/cwida/PDX) | git+93531b9 |
+| [PDX](https://github.com/cwida/PDX) | git+d7497e9 |
+| [PiPNN (Faiss)](https://github.com/facebookresearch/faiss) | 1.16.0 |
 | [PUFFINN](https://github.com/puffinn/puffinn) | git+fd86b0d |
 | [PyNNDescent](https://github.com/lmcinnes/pynndescent) | 0.8.0 |
 | [QA-ScaNN](https://github.com/HNSWbeatsLSH/QA-ScaNN) | 0.1.1 |

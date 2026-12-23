@@ -1,5 +1,3 @@
-import os
-import tempfile
 import numpy as np
 from diskannpy import build_memory_index, StaticMemoryIndex
 
@@ -17,12 +15,12 @@ class Vamana(BaseANN):
         if X.dtype == np.uint8 and self.metric != "l2":
             raise NotImplementedError(f"DiskANN: metric {self.metric} not supported with uint8 data")
 
-        self.temp_dir = tempfile.mkdtemp(dir=os.getcwd())
+        index_dir = self.get_temp_dir()
 
         build_memory_index(
             data=X,
             distance_metric=self.metric,
-            index_directory=self.temp_dir,
+            index_directory=index_dir,
             complexity=self.complexity,
             graph_degree=self.graph_degree,
             num_threads=1,
@@ -30,7 +28,7 @@ class Vamana(BaseANN):
         )
 
         self.index = StaticMemoryIndex(
-            index_directory=self.temp_dir,
+            index_directory=index_dir,
             num_threads=1,
             initial_search_complexity=self.complexity,
         )
@@ -49,12 +47,3 @@ class Vamana(BaseANN):
             self.alpha,
             self.search_complexity,
         )
-
-    def __del__(self):
-        import shutil
-
-        if self.temp_dir and os.path.exists(self.temp_dir):
-            try:
-                shutil.rmtree(self.temp_dir)
-            except:
-                pass

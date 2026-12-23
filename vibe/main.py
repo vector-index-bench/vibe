@@ -7,6 +7,7 @@ import random
 import sys
 from typing import List, Optional
 
+from .algorithms.base.module import DEFAULT_TEMP_DIR
 from .definitions import (
     ALGORITHM_TAGS,
     Definition,
@@ -229,6 +230,12 @@ def parse_arguments() -> argparse.Namespace:
         default="./images",
         help="directory containing the Singularity images",
     )
+    parser.add_argument(
+        "--temp-dir",
+        metavar="FOLDER",
+        default=DEFAULT_TEMP_DIR,
+        help="parent directory for temporary index files",
+    )
     parser.add_argument("--gpu", action="store_true", help="If set, run the benchmark in GPU mode")
     parser.add_argument(
         "--max-n-algorithms", type=int, help="Max number of algorithms to run (just used for testing)", default=-1
@@ -236,6 +243,11 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--run-disabled", help="run algorithms that are disabled in algos.yml", action="store_true")
     parser.add_argument(
         "--parallelism", type=positive_int, help="Number of indexes to benchmark in parallel", default=1
+    )
+    parser.add_argument(
+        "--strict-numa",
+        action="store_true",
+        help="With numactl, restrict each worker to local memory instead of allowing fallback to other NUMA nodes",
     )
 
     args = parser.parse_args()

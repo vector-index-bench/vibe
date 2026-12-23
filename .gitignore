@@ -5,6 +5,7 @@
 data/*
 images/*
 plots/*
+tmp/*
 
 *.log
 *.sif

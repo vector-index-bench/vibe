@@ -1,7 +1,3 @@
-import os
-import shutil
-import tempfile
-
 import numpy as np
 import pag
 
@@ -27,14 +23,12 @@ class PAG(BaseANN):
         self.targetDegree = targetDegree
         self.projectionLevels = projectionLevels
         self.maxSearchK = maxSearchK
-        self.index_dir = None
 
     def fit(self, X):
         X = np.ascontiguousarray(X, dtype=np.float32)
-        self.index_dir = tempfile.mkdtemp(dir=os.getcwd())
 
         options = pag.BuildOptions()
-        options.index_path = self.index_dir
+        options.index_path = self.get_temp_dir()
         options.metric = self.METRICS[self.metric]
         options.max_search_k = self.maxSearchK
         options.ef_construction = self.efConstruction
@@ -69,10 +63,3 @@ class PAG(BaseANN):
             self.maxSearchK,
             self.ef,
         )
-
-    def __del__(self):
-        if self.index_dir and os.path.exists(self.index_dir):
-            try:
-                shutil.rmtree(self.index_dir)
-            except OSError:
-                pass
