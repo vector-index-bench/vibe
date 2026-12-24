@@ -1,0 +1,288 @@
+float:
+  normalized:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlare
+    disabled: false
+    ood: true
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph, quantization]
+    run_groups:
+      sq4u-pca128:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: 128}
+          - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: 128}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: 128}
+        query_args: &sq4u-queries
+        - - {ef: 24, rerank_n: 24, term_eps: -1.0}
+          - {ef: 32, rerank_n: 32, term_eps: -1.0}
+          - {ef: 40, rerank_n: 40, term_eps: 0.10}
+          - {ef: 40, rerank_n: 40, term_eps: -1.0}
+          - {ef: 48, rerank_n: 48, term_eps: -1.0}
+          - {ef: 64, rerank_n: 64, term_eps: 0.10}
+          - {ef: 64, rerank_n: 64, term_eps: 0.15}
+          - {ef: 64, rerank_n: 64, term_eps: -1.0}
+          - {ef: 80, rerank_n: 64, term_eps: -1.0}
+          - {ef: 100, rerank_n: 100, term_eps: -1.0}
+          - {ef: 120, rerank_n: 64, term_eps: 0.10}
+          - {ef: 120, rerank_n: 64, term_eps: 0.15}
+          - {ef: 120, rerank_n: 120, term_eps: -1.0}
+          - {ef: 150, rerank_n: 128, term_eps: -1.0}
+          - {ef: 150, rerank_n: 150, term_eps: -1.0}
+          - {ef: 190, rerank_n: 190, term_eps: -1.0}
+          - {ef: 200, rerank_n: 96, term_eps: 0.15}
+          - {ef: 200, rerank_n: 96, term_eps: 0.20}
+          - {ef: 240, rerank_n: 144, term_eps: -1.0}
+          - {ef: 240, rerank_n: 240, term_eps: -1.0}
+          - {ef: 320, rerank_n: 128, term_eps: 0.15}
+          - {ef: 320, rerank_n: 192, term_eps: -1.0}
+          - {ef: 320, rerank_n: 320, term_eps: -1.0}
+          - {ef: 440, rerank_n: 264, term_eps: -1.0}
+          - {ef: 440, rerank_n: 440, term_eps: -1.0}
+          - {ef: 620, rerank_n: 372, term_eps: -1.0}
+          - {ef: 620, rerank_n: 620, term_eps: -1.0}
+          - {ef: 900, rerank_n: 540, term_eps: -1.0}
+          - {ef: 900, rerank_n: 900, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 780, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 1300, term_eps: -1.0}
+          - {ef: 1500, rerank_n: 1500, term_eps: -1.0}
+      sq4u:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+        query_args: *sq4u-queries
+      perdim-sq8:
+        arg_groups:
+        - - {mode: perdim_sq8, hnsw_m: 24, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+          - {mode: perdim_sq8, hnsw_m: 32, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+        query_args: &perdim-queries
+        - - {ef: 100, rerank_n: 128, term_eps: -1.0}
+          - {ef: 120, rerank_n: 128, term_eps: -1.0}
+          - {ef: 150, rerank_n: 128, term_eps: -1.0}
+          - {ef: 190, rerank_n: 128, term_eps: -1.0}
+          - {ef: 240, rerank_n: 128, term_eps: -1.0}
+          - {ef: 320, rerank_n: 128, term_eps: -1.0}
+          - {ef: 440, rerank_n: 128, term_eps: -1.0}
+          - {ef: 620, rerank_n: 128, term_eps: -1.0}
+          - {ef: 900, rerank_n: 128, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 128, term_eps: -1.0}
+          - {ef: 1800, rerank_n: 128, term_eps: -1.0}
+          - {ef: 2400, rerank_n: 128, term_eps: -1.0}
+  cosine:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlare
+    disabled: false
+    ood: true
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph, quantization]
+    run_groups:
+      sq4u-pca128:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: 128}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: 128}
+        query_args:
+        - - {ef: 24, rerank_n: 24, term_eps: -1.0}
+          - {ef: 40, rerank_n: 40, term_eps: 0.10}
+          - {ef: 40, rerank_n: 40, term_eps: -1.0}
+          - {ef: 64, rerank_n: 64, term_eps: 0.10}
+          - {ef: 64, rerank_n: 64, term_eps: 0.15}
+          - {ef: 64, rerank_n: 64, term_eps: -1.0}
+          - {ef: 120, rerank_n: 64, term_eps: 0.15}
+          - {ef: 120, rerank_n: 64, term_eps: 0.20}
+          - {ef: 200, rerank_n: 96, term_eps: 0.15}
+          - {ef: 200, rerank_n: 96, term_eps: 0.20}
+      sq4u:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.1, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 48, ef_construction: 400, alpha: 1.0, pca_dim: -1}
+        query_args:
+        - - {ef: 24, rerank_n: 24, term_eps: -1.0}
+          - {ef: 40, rerank_n: 40, term_eps: 0.10}
+          - {ef: 40, rerank_n: 40, term_eps: -1.0}
+          - {ef: 64, rerank_n: 48, term_eps: 0.10}
+          - {ef: 64, rerank_n: 64, term_eps: 0.15}
+          - {ef: 64, rerank_n: 64, term_eps: -1.0}
+          - {ef: 100, rerank_n: 100, term_eps: -1.0}
+          - {ef: 120, rerank_n: 64, term_eps: 0.10}
+          - {ef: 120, rerank_n: 64, term_eps: 0.15}
+          - {ef: 120, rerank_n: 120, term_eps: -1.0}
+          - {ef: 150, rerank_n: 128, term_eps: -1.0}
+          - {ef: 150, rerank_n: 150, term_eps: -1.0}
+          - {ef: 190, rerank_n: 190, term_eps: -1.0}
+          - {ef: 200, rerank_n: 64, term_eps: 0.12}
+          - {ef: 200, rerank_n: 96, term_eps: 0.15}
+          - {ef: 200, rerank_n: 96, term_eps: 0.20}
+          - {ef: 240, rerank_n: 144, term_eps: -1.0}
+          - {ef: 240, rerank_n: 240, term_eps: -1.0}
+          - {ef: 320, rerank_n: 96, term_eps: 0.12}
+          - {ef: 320, rerank_n: 128, term_eps: 0.15}
+          - {ef: 320, rerank_n: 192, term_eps: -1.0}
+          - {ef: 320, rerank_n: 320, term_eps: -1.0}
+          - {ef: 440, rerank_n: 264, term_eps: -1.0}
+          - {ef: 480, rerank_n: 128, term_eps: 0.12}
+          - {ef: 480, rerank_n: 128, term_eps: 0.15}
+          - {ef: 480, rerank_n: 128, term_eps: 0.20}
+          - {ef: 620, rerank_n: 320, term_eps: -1.0}
+          - {ef: 640, rerank_n: 128, term_eps: 0.12}
+          - {ef: 640, rerank_n: 128, term_eps: 0.15}
+          - {ef: 640, rerank_n: 128, term_eps: 0.20}
+          - {ef: 900, rerank_n: 192, term_eps: 0.15}
+          - {ef: 900, rerank_n: 320, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 320, term_eps: 0.15}
+          - {ef: 1300, rerank_n: 448, term_eps: -1.0}
+          - {ef: 1800, rerank_n: 512, term_eps: -1.0}
+          - {ef: 2400, rerank_n: 512, term_eps: -1.0}
+      perdim-sq8:
+        arg_groups:
+        - - {mode: perdim_sq8, hnsw_m: 24, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+          - {mode: perdim_sq8, hnsw_m: 32, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+          - {mode: perdim_sq8, hnsw_m: 48, ef_construction: 300, alpha: 1.0, pca_dim: 0}
+        query_args:
+        - - {ef: 100, rerank_n: 128, term_eps: -1.0}
+          - {ef: 120, rerank_n: 128, term_eps: -1.0}
+          - {ef: 150, rerank_n: 128, term_eps: -1.0}
+          - {ef: 190, rerank_n: 128, term_eps: -1.0}
+          - {ef: 240, rerank_n: 128, term_eps: -1.0}
+          - {ef: 320, rerank_n: 128, term_eps: -1.0}
+          - {ef: 440, rerank_n: 128, term_eps: -1.0}
+          - {ef: 620, rerank_n: 128, term_eps: -1.0}
+          - {ef: 900, rerank_n: 128, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 128, term_eps: 0.05}
+          - {ef: 1300, rerank_n: 128, term_eps: -1.0}
+          - {ef: 1800, rerank_n: 128, term_eps: -1.0}
+          - {ef: 2400, rerank_n: 128, term_eps: -1.0}
+  euclidean:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlare
+    disabled: false
+    ood: true
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph, quantization]
+    run_groups:
+      sq4u:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+        query_args: *sq4u-queries
+      perdim-sq8:
+        arg_groups:
+        - - {mode: perdim_sq8, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: 0}
+        query_args: *perdim-queries
+  ip:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlare
+    disabled: false
+    ood: true
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph, quantization]
+    run_groups:
+      perdim-sq8:
+        arg_groups:
+        - - {mode: perdim_sq8, hnsw_m: 24, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+          - {mode: perdim_sq8, hnsw_m: 32, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+          - {mode: perdim_sq8, hnsw_m: 48, ef_construction: 200, alpha: 1.1, pca_dim: 0}
+        query_args:
+        - - {ef: 100, rerank_n: 128, term_eps: -1.0}
+          - {ef: 150, rerank_n: 128, term_eps: -1.0}
+          - {ef: 190, rerank_n: 128, term_eps: -1.0}
+          - {ef: 240, rerank_n: 128, term_eps: -1.0}
+          - {ef: 320, rerank_n: 128, term_eps: -1.0}
+          - {ef: 440, rerank_n: 128, term_eps: -1.0}
+          - {ef: 620, rerank_n: 128, term_eps: -1.0}
+          - {ef: 900, rerank_n: 128, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 128, term_eps: 0.05}
+          - {ef: 1300, rerank_n: 128, term_eps: -1.0}
+          - {ef: 1800, rerank_n: 128, term_eps: 0.02}
+          - {ef: 1800, rerank_n: 128, term_eps: -1.0}
+          - {ef: 2400, rerank_n: 128, term_eps: 0.02}
+          - {ef: 2400, rerank_n: 128, term_eps: -1.0}
+          - {ef: 3200, rerank_n: 128, term_eps: 0.02}
+          - {ef: 3200, rerank_n: 128, term_eps: -1.0}
+      sq4u:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.1, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.1, pca_dim: -1}
+        query_args:
+        - - {ef: 100, rerank_n: 100, term_eps: -1.0}
+          - {ef: 150, rerank_n: 150, term_eps: -1.0}
+          - {ef: 240, rerank_n: 240, term_eps: -1.0}
+          - {ef: 320, rerank_n: 320, term_eps: -1.0}
+          - {ef: 440, rerank_n: 440, term_eps: -1.0}
+          - {ef: 620, rerank_n: 372, term_eps: -1.0}
+          - {ef: 620, rerank_n: 620, term_eps: -1.0}
+          - {ef: 900, rerank_n: 540, term_eps: -1.0}
+          - {ef: 900, rerank_n: 900, term_eps: -1.0}
+          - {ef: 1300, rerank_n: 780, term_eps: 0.02}
+          - {ef: 1300, rerank_n: 780, term_eps: -1.0}
+          - {ef: 1800, rerank_n: 1080, term_eps: 0.02}
+          - {ef: 2400, rerank_n: 1440, term_eps: -1.0}
+uint8:
+  euclidean:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlare
+    disabled: false
+    ood: true
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph, quantization]
+    run_groups:
+      sq4u-pca128:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: 128}
+        query_args: *sq4u-queries
+      sq4u:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+        query_args: *sq4u-queries
+int8:
+  cosine:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlare
+    disabled: false
+    ood: true
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph, quantization]
+    run_groups:
+      sq4u:
+        arg_groups:
+        - - {mode: sq4u, hnsw_m: 16, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 24, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+          - {mode: sq4u, hnsw_m: 32, ef_construction: 200, alpha: 1.0, pca_dim: -1}
+        query_args: *sq4u-queries
+binary:
+  hamming:
+  - base_args: ['@metric', '@dimension', '@count']
+    constructor: ArcFlareBinary
+    disabled: false
+    ood: false
+    singularity_image: arcflare
+    module: vibe.algorithms.arcflare
+    name: arcflare
+    tags: [graph]
+    run_groups:
+      binary:
+        arg_groups:
+        - - {hnsw_m: 16, ef_construction: 200, alpha: 1.1}
+          - {hnsw_m: 24, ef_construction: 200, alpha: 1.0}
+          - {hnsw_m: 32, ef_construction: 200, alpha: 1.0}
+          - {hnsw_m: 48, ef_construction: 200, alpha: 1.0}
+          - {hnsw_m: 48, ef_construction: 200, alpha: 1.1}
+        query_args:
+          ef: [100, 120, 150, 190, 240, 320, 440, 620, 900, 1300, 1800, 2400]
