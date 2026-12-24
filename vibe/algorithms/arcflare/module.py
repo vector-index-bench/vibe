@@ -1,3 +1,5 @@
+import gc
+
 import arcflare
 import numpy as np
 
@@ -47,10 +49,19 @@ class ArcFlare(BaseANN):
         self.rerank_n = self.ef
         self.term_eps = -1.0
         self.index = None
+        self._prepare_cpp = None
+        self.run_prepared_query = None
         self._out = np.empty(self.count, dtype=np.int64)
         self._prep_k = self.count
         self._batch_out = None
         self._batch_k = self.count
+
+    def done(self) -> None:
+        self.index = None
+        self._prepare_cpp = None
+        self.run_prepared_query = None
+        self._batch_out = None
+        gc.collect()
 
     def _create_index(self) -> arcflare.Index:
         return arcflare.Index(
@@ -67,6 +78,8 @@ class ArcFlare(BaseANN):
         )
 
     def fit(self, X: np.ndarray) -> None:
+        if self.index is not None:
+            self.done()
         self.index = self._create_index()
         self.index.build(X)
         self._prepare_cpp = self.index.prepare_query
@@ -75,6 +88,8 @@ class ArcFlare(BaseANN):
     def fit_ood(
         self, X_train: np.ndarray, X_learn: np.ndarray, X_learn_neighbors: np.ndarray
     ) -> None:
+        if self.index is not None:
+            self.done()
         self.index = self._create_index()
         self.index.build_ood(X_train, X_learn, X_learn_neighbors)
         self._prepare_cpp = self.index.prepare_query
@@ -186,12 +201,23 @@ class ArcFlareBinary(BaseANN):
         self.ef = max(100, self.count)
         self.term_eps = -1.0
         self.index = None
+        self._prepare_cpp = None
+        self.run_prepared_query = None
         self._out = np.empty(self.count, dtype=np.int64)
         self._prep_k = self.count
         self._batch_out = None
         self._batch_k = self.count
 
+    def done(self) -> None:
+        self.index = None
+        self._prepare_cpp = None
+        self.run_prepared_query = None
+        self._batch_out = None
+        gc.collect()
+
     def fit(self, X: np.ndarray) -> None:
+        if self.index is not None:
+            self.done()
         X_u8 = np.ascontiguousarray(X, dtype=np.uint8)
         self.index = arcflare.Index(
             dimension=int(X_u8.shape[1]) * 8,
