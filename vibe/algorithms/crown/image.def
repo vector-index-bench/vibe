@@ -1,5 +1,5 @@
-Bootstrap: localimage
-From: base.sif
+Bootstrap: docker
+From: ubuntu:24.04
 
 %labels
     author yellow-phoenix
@@ -16,7 +16,8 @@ From: base.sif
     # VIBE builds images from the repo on their infra: compile all three
     # binaries from ONE pinned public source repo (yellow_phoenix @ full SHA).
     apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl git build-essential
+        ca-certificates curl git build-essential \
+        python3 python3-numpy python3-h5py python3-yaml
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
         sh -s -- -y --profile minimal --default-toolchain 1.100.0
     . "$HOME/.cargo/env"
@@ -52,7 +53,7 @@ SRC_ROOT="${SRC_ROOT:-/src}"
 DEST="${DEST:-/opt/crown}"
 
 YP_ENGINE_REPO="${YP_ENGINE_REPO:-https://github.com/Alfredai2025/yellow_phoenix.git}"
-YP_ENGINE_REF="${YP_ENGINE_REF:-c49e4d41acb15a05e3d039b2f7cd7473b7d5ba2e}"   # pinned: public release commit of Alfredai2025/yellow_phoenix (full hash)
+YP_ENGINE_REF="${YP_ENGINE_REF:-fdaf6c0b89613679a43dfe337622f0bd23d57b56}"   # pinned: public release commit of Alfredai2025/yellow_phoenix (full hash)
 
 SOURCE_MODE="${SOURCE_MODE:-git}"
 YP_ENGINE_SRC="${YP_ENGINE_SRC:-/src/yellow_phoenix_host}"

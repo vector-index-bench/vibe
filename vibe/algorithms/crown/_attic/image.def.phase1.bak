@@ -1,0 +1,36 @@
+Bootstrap: localimage
+From: /root/crown_step1/vibe/base.sif
+
+%labels
+    author yellow-phoenix
+    version v1.0-phase1
+    note "crown family wrapper (glove general engine + yahoo legacy); phase-1 rehearsal image"
+
+%files
+    # PHASE-1 REHEARSAL GRADE (documented gap X4): binaries copied from the
+    # build host. SUBMISSION-GRADE variant below in %post comments — VIBE
+    # builds images from the repo on their infra, so the shipped image.def
+    # must build from pinned source instead of copying local artifacts.
+    /root/yellow_phoenix/target/release/glove_engine /opt/crown/glove_engine
+    /root/crown_step1/target/release/crown /opt/crown/crown
+    /root/crown_step1/ypcrate/target/release/pq_vamana /opt/crown/pq_vamana
+    /root/crown_step1/vibe_entry_glove/fit_prep.py /opt/crown/fit_prep.py
+
+%environment
+    export GLOVE_ENGINE_BIN=/opt/crown/glove_engine
+    export CROWN_BIN=/opt/crown/crown
+    export PQ_VAMANA_BIN=/opt/crown/pq_vamana
+
+%post
+    # SUBMISSION-GRADE BUILD (phase 2 — replaces the %files copies above):
+    #   apt-get update && apt-get install -y curl build-essential python3-numpy
+    #   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    #   . "$HOME/.cargo/env"
+    #   git clone --depth 1 --branch <PINNED-TAG> <ENGINE-REPO> /src/engine
+    #   cd /src/engine && cargo build --release --bin glove_engine
+    #   # codegen decision (council item d): generic x86-64 (v3 measured a
+    #   # wash, +3.5% unresolved) — NO -C target-cpu=native, NO v3.
+    #   cp target/release/glove_engine /opt/crown/glove_engine
+    # The engine repo/tag is decided at ship time (the YPC-privacy rule gates
+    # any public repo reference).
+    mkdir -p /opt/crown
