@@ -1,0 +1,34 @@
+# Crown family VIBE config (2026-12-21 audit: per-metric grids, Yahoo coloc).
+# Per-dataset profiles inside module.py are resolved from (metric, d) at fit
+# time; both run the general glove_engine binary with exact f32 re-rank and
+# per-edge colocation when coloc2bit.bin exists.
+#   cosine:     glove-200-cosine (ITQ encoder; R@100=0.95282 @ ef=5120).
+#   normalized: yahoo-minilm-384-normalized (QR encoder; R@100=0.97144 @ ef=256;
+#               ef=128 -> 0.87011, so 128..320 brackets the 0.90 and 0.95 crossings).
+float:
+  cosine:
+  - base_args: ['@metric']
+    constructor: Crown
+    disabled: false
+    singularity_image: crown
+    module: vibe.algorithms.crown
+    name: crown
+    tags: [graph, quantization]
+    run_groups:
+      base:
+        args: {}
+        query_args:
+          ef: [128, 256, 4608, 5120, 5632]
+  normalized:
+  - base_args: ['@metric']
+    constructor: Crown
+    disabled: false
+    singularity_image: crown
+    name: crown
+    module: vibe.algorithms.crown
+    tags: [graph, quantization]
+    run_groups:
+      base:
+        args: {}
+        query_args:
+          ef: [128, 160, 176, 192, 208, 224, 256, 320]
